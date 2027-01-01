@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pussybird</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #ffe21c; overscroll-behavior: none; }
+canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<canvas id="game" role="img" aria-label="Hold anywhere to fly up. Let go to fall."></canvas>
+<script>
+// The stages, in order, and what scores. Rules are in flight.js. To add a stage, add a line; to add a venue, see `skies` in flyer/venues.js.
+(function (root) {
+  'use strict';
+  const STAGES = [
+    // length: units flown before the jump (50 units are 1 m; about 200 go by in a second, loops and all)
+    // gap: how long the jump is. heavy: how much faster its dead air slows a cat that is not tripping. power: the sign asks for a trip first. base: bright clouds still line the bottom of the jump
+    // greens: green pills in the run-up; each fills one ball. Three start a trip by themselves, fewer leave some for loops
+    // air: how much empty air between trails, 1 is normal. tablets: which shapes. sky: which colours and background
+    { name: 'Warm-up', length: 9000, gap: 950, heavy: 1, power: false, base: true, greens: 3, air: 1, tablets: ['smile', 'heart'], sky: 'yellow' },
+    { name: 'Doors open', length: 9600, gap: 3500, heavy: 2, power: true, base: false, greens: 3, air: 1, tablets: ['smile', 'star'], sky: 'green' },
+    { name: 'Peak time', length: 8800, gap: 3900, heavy: 3, power: true, base: false, greens: 2, air: 1.15, tablets: ['smile', 'moon'], sky: 'violet' },
+    { name: 'Sunrise', length: 9000, gap: 4600, heavy: 4, power: true, base: false, greens: 1, air: 1.3, tablets: ['smile', 'flower'], sky: 'orange' },
+  ];
+  // THE SWITCH. After landing in comedown land: 'stage' starts that stage again, 'first' goes back to stage 1.
+  const MISSED = 'stage';
+  const RUNUP = 3000; // the last stretch before every jump: signs, thick trails, green pills. A trip that gets here lasts at least to the edge
+  const SCORE = {
+    PILL: 10, TABLET: 50, GREEN: 100,
+    LOOP_METRE: 20,     // a loop is worth this for each metre it is tall, times its place in the row
+    ROW_MOST: 5,        // ... which stops growing here
+    BIG_LOOP: 9,        // this many metres tall is a big loop: worth double
+    TRIP: 1000, TRIP_SECOND: 100, // starting a trip; and each second of it, paid at the end
+    STREAK: 250,        // every ten pills in a row
+    JUMP: 1000,         // crossing, times the number of the stage
+    JUMP_LOOP: 500,     // each loop done over the jump
+    JUMP_TRIP: 500,     // still tripping on the far side
+  };
+  const api = { STAGES, MISSED, RUNUP, SCORE };
+  if (typeof module !== 'undefined') module.exports = api; else root.Stages = api;
+})(this);
+</script>
+<script>
+// The flight rules: no drawing, no screen. The page and the tests run this same file.
+// Heights and lengths are in "units"; the phone screen shows about 720 units across. y goes up, angles turn anticlockwise.
+(function (root) {
+  'use strict';
+  const { STAGES, RUNUP, SCORE } = typeof module !== 'undefined' ? require('./stages.js') : root.Stages;
+
+  // ---- THE FLIGHT NUMBERS: tune here, then run `node game/test/thumbs.js` ----
+  const N = {
+    GRAVITY: 340,        // pull down, always on
+    TURN_START: 1.9,     // how fast the nose turns up the moment you press (radians a second)
+    TURN_GROWS: 2.2,     // how much faster it turns for each second you keep holding
+    TURN_MAX: 3.8,       // the fastest it can turn
+    TURN_FULL_SPEED: 300,// slower than this, the wings bite less and less
+    SHORTEST_PRESS: 0.22,// a quick tap counts as at least this many seconds of holding
+    WING_TIME: 8,        // seconds one hold stays strong (enough for three loops); then the wings tire
+    WING_FADE: 1.0,      // seconds for tired wings to give out; letting go rests them at once
+    DRAG: 0.00042,       // speed lost to the air; grows with speed squared
+    TURN_DRAG: 0.015,    // extra speed lost while turning; grows with the turn squared, so loops cost a lot and nudges little
+    THIN: [1, 2, 4],     // thinner air higher up: both of those times this, level by level
+    START_SPEED: 500,
+    START_HEIGHT: 520,
+    PILL_LIFT: 72,       // what one pill is worth, as units of height
+    STREAK_TIME: 0.9,    // pills eaten within this many seconds of each other make a streak
+    STREAK_LIFT: 0.08,   // each pill in a streak is worth this much more than the one before, as a share
+    STREAK_MOST: 10,     // and it stops growing here
+    BOOST_LIFT: 420,     // what one big green pill is worth; it is also worth one loop
+    PULL_TIME: 2.5,      // and for this many seconds pills come to you
+    PULL: 210,           // from this near
+    // --- three loops in a row: tripping balls ---
+    LOOP: 5.8,           // turning this far (radians; a whole turn is 6.28) lands a loop
+    LOOPS: 3,            // loops in a row that start it
+    GRACE: 1.3,          // the thumb may be up for this long in all between two loops; then the count is lost
+    GRACE_PILL: 0.1,     // each pill makes the count this much safer (a share of all of GRACE)
+    LOOP_LIFT: 70,       // a landed loop gives some of its cost back
+    TRIP_TIME: 9,        // how long it lasts
+    TRIP_PILL: 0.25,     // each pill eaten makes it this much longer ...
+    TRIP_MOST: 13,       // ... up to this many seconds in all
+    TRIP_WARN: 3,        // the last seconds, when one ball leaves each second; pills can't stretch it any more
+    TRIP_WIND: 0.4,      // it curls up for this long, then it is thrown
+    TRIP_THROW: 1300,    // how fast it is thrown upwards
+    TRIP_SPEED: 620,     // how fast it then flies, whatever the thumb does
+    TRIP_HIGH: 0.85,     // a soft ceiling, this many levels above the floor it was thrown to
+    TRIP_PULL: 340,      // pills stream in from this near
+    TRIP_FALL: 0.6,      // how much of gravity is left
+    TRIP_WIND_ON: 240,   // how fast a trip is carried along in the run-up and over the jump, on top of its own flying
+    GAP_FALL: 4,         // over a jump that asks for power, a cat that isn't tripping falls this much harder, so a miss is soon over
+    REACH: 60,           // how near a pill must be to be eaten
+    LEVEL: 800,          // height of each level
+    LEVELS: 3,           // the clouds and two above
+    GROUND: -420,        // the floor of comedown land, below the base at 0
+    PILL_GAP: 105,       // space between pills in a trail
+    TRAIL_GAP: [170, 430, 700], // empty air between trails, level by level
+    NET_GAP: 260,        // space between the rescue pills just above the base
+    BOOST_EVERY: 4,      // each level has a boost after this many trails
+    CHEER: 1.2,          // seconds from crossing a jump to the summary; nothing can go wrong in them
+    METRE: 50,           // units in a metre, for scores
+    STEP: 1 / 120,
+  };
+
+  function random(seed) { // small repeatable random numbers
+    let s = seed >>> 0;
+    return () => {
+      s = (s + 0x6D2B79F5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // How strong the wings are after holding this long: 1 fresh, 0 worn out.
+  const wings = held => Math.max(0, Math.min(1, 1 - (held - N.WING_TIME) / N.WING_FADE));
+
+  // Movement alone. Gravity changes speed and height together; holding only bends the path, so
+  // diving, climbing and looping trade height for speed, and only drag loses it and pills add it.
+  function move(c, hold, dt, pull = 1) {
+    c.held = hold ? c.held + dt : 0;
+    const vy0 = c.vy;
+    c.vy -= N.GRAVITY * pull * dt;
+    c.x += c.vx * dt;
+    c.y += (vy0 + c.vy) / 2 * dt;
+    const v = Math.hypot(c.vx, c.vy);
+    let turn = 0;
+    if (hold) turn = Math.min(N.TURN_MAX, N.TURN_START + N.TURN_GROWS * c.held) * Math.min(1, v / N.TURN_FULL_SPEED) * wings(c.held);
+    const keep = Math.max(0, 1 - (c.heavy || N.THIN[Math.max(0, levelAt(c.y))]) * (N.DRAG * v + N.TURN_DRAG * turn * turn) * dt);
+    const cos = Math.cos(turn * dt) * keep, sin = Math.sin(turn * dt) * keep;
+    const vx = c.vx * cos - c.vy * sin;
+    c.vy = c.vx * sin + c.vy * cos;
+    c.vx = vx;
+  }
+
+  const speed = c => Math.hypot(c.vx, c.vy);
+  // Energy, as the height you could reach if you swapped all your speed for it.
+  const energy = c => c.y + (c.vx * c.vx + c.vy * c.vy) / (2 * N.GRAVITY);
+  const levelAt = y => y < 0 ? -1 : Math.min(N.LEVELS - 1, Math.floor(y / N.LEVEL));
+
+  function push(c, lift) {
+    const v = speed(c), v2 = Math.sqrt(v * v + 2 * N.GRAVITY * lift);
+    if (v < 1) { c.vx = v2; c.vy = 0; } else { c.vx *= v2 / v; c.vy *= v2 / v; }
+  }
+
+  // The path of one long hold, flown with the real rules, so loops of pills can really be flown.
+  function loopPath() {
+    const c = { x: 0, y: 0, vx: 500, vy: 0, held: 0 }, out = [[0, 0]];
+    let far = 0, turned = 0, last = 0;
+    while (turned < 6.1 && out.length < 40) {
+      const x = c.x, y = c.y;
+      move(c, true, N.STEP);
+      const a = Math.atan2(c.vy, c.vx);
+      turned += Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a;
+      far += Math.hypot(c.x - x, c.y - y);
+      if (far > N.PILL_GAP * .9) { far = 0; out.push([c.x, c.y]); }
+    }
+    return out;
+  }
+
+  // stage: which one, 0 is the first. Tests pass -1 for open sky that never ends.
+  // total: points brought along from the stages before.
+  function create(seed, stage = 0, total = 0) {
+    const loop = loopPath(), rules = STAGES[stage] || null, edge = rules ? rules.length : Infinity;
+    const g = {
+      cat: { x: 0, y: N.START_HEIGHT, vx: N.START_SPEED, vy: 0, held: 0 },
+      pills: [], time: 0, over: false, eaten: 0, boosts: 0, best: 0, far: 0, top: N.START_HEIGHT,
+      // For a look to draw. `ate` and `news` are only about the last step.
+      ate: [],        // pills eaten; each has .streak, its place in the streak (1, 2, 3 ...)
+      news: [],       // any of: 'loop' (one landed, or a green pill counted as one), 'lost' (the count is gone), 'trip' (it starts), 'throw', 'ball' (one leaves, near the end), 'end'; eaten: 'pill', 'tablet', 'boost' (green);
+                      // 'runup' (the jump is near), 'gap' (it begins), 'crossed' (survived), 'stage' (the summary opens), 'landed' (comedown land)
+      loops: 0,       // loops in a row: 0, 1, 2
+      spin: 0,        // how far round the next one is, 0 to 1
+      grace: 0,       // how safe the count is: 1 just landed, 0 lost. Runs down only while the thumb is up
+      lost: 0,        // how many were lost, when 'lost' is in the news
+      trip: null,     // or { age, left, full: seconds; level: where it throws you; part: 'wind', 'throw' or 'ride'; balls: 3, then 2, 1 in the last seconds }
+      streak: 0, streakLeft: 0, // pills in a row, and seconds left to eat the next
+      pull: 0,        // seconds left of pills coming to you after a green one
+      // --- the stage ---
+      stage, rules, edge, end: rules ? edge + rules.gap : Infinity, // where the jump begins and ends
+      runup: false,   // true in the last stretch before the jump
+      gap: false,     // true over the jump, where there are no pills
+      crossed: 0,     // seconds since the far side, 0 before it
+      done: false,    // the stage is finished: nothing moves, the summary is open
+      // --- the score ---
+      total, score: 0, // points from earlier stages; points in this one
+      scored: [],     // what scored in the last step: { what, points, and for a loop: metres, row, big }
+      tablets: [],    // the shapes eaten
+      row: 0,         // loops in a row, which go on counting during a trip
+      biggest: 0,     // the tallest loop, in metres
+      longest: 0,     // the longest trip, in seconds
+      gapLoops: 0, round: 0, low: 0, high: 0, powered: false, // loops over the jump; the loop now being flown; did the jump begin on a trip?
+      lanes: [],
+      net: { next: 700, rnd: random(seed * 31 + 99) },
+    };
+    for (let i = 0; i < N.LEVELS; i++) g.lanes.push({ next: i ? 300 : 0, count: 0, rnd: random(seed * 31 + i) });
+    g.loop = loop;
+    lay(g);
+    return g;
+  }
+
+  // Lay trails of pills ahead: waves to ride, slopes up to the next level, and loops.
+  function lay(g) {
+    if (!g.rules) return trails(g, g.cat.x + 1800, Infinity, 1);
+    const start = g.edge - RUNUP, now = g.pills.length;
+    trails(g, Math.min(g.cat.x + 1800, start), start, g.rules.air);
+    if (!g.laid && g.cat.x + 1800 > start) { g.laid = true; runup(g, start); }
+    for (let i = now; i < g.pills.length; i++) { // some are tablets: they push just like a pill, and score more
+      const p = g.pills[i]; if (!p.big && !p.net && (p.n % 4 === 2 || p.top)) p.tab = g.rules.tablets[(p.n >> 2) % g.rules.tablets.length];
+    }
+  }
+
+  // The last stretch: two thick rows on every level, and green pills in the easy middle, near enough to each other to keep the count.
+  function runup(g, start) {
+    for (let level = 0; level < N.LEVELS; level++) {
+      const base = level * N.LEVEL + 400; let n = 0;
+      for (let x = start + 100; x < g.edge - 150; x += N.PILL_GAP) { const y = base + 90 * Math.cos((x - start) / 330); g.pills.push({ x, y, big: false, n: n++ }); }
+      for (let i = 0; i < g.rules.greens; i++) { const x = start + 850 + i * 620; g.pills.push({ x, y: base + 90 * Math.cos((x - start) / 330) + 10, big: true }); }
+      for (let i = 0; i < 9; i++) g.pills.push({ x: g.end + 250 + i * N.PILL_GAP, y: base + 60 * Math.cos(i * .8), big: false, n: i }); // a welcome on the far side
+    }
+    for (let x = start + 200; x < g.edge - 300; x += 7 * 95 + N.NET_GAP) for (let i = -3; i <= 3; i++) g.pills.push({ x: x + i * 95, y: 90 + i * i * 14, big: false, net: true });
+  }
+
+  function trails(g, until, stop, air) {
+    while (g.net.next < until) { // shallow cups just above the base, to save a falling cat
+      const y = 70 + g.net.rnd() * 60;
+      for (let i = -3; i <= 3; i++) g.pills.push({ x: g.net.next + i * 95, y: y + i * i * 14, big: false, net: true });
+      g.net.next += 7 * 95 + N.NET_GAP * (.7 + .6 * g.net.rnd());
+    }
+    g.lanes.forEach((lane, level) => {
+      while (lane.next < until) {
+        const r = lane.rnd, base = level * N.LEVEL, n = lane.count++;
+        let x = lane.next, m = n * 3;
+        const pill = (x, y, big, top) => { if (x < stop) g.pills.push({ x, y, big: !!big, n: m++, top }); };
+        if (level === 0 && n === 0) { // the first trail: a dip and a rise, straight in front of you
+          for (let i = 0; i < 9; i++) { pill(330 + i * N.PILL_GAP, N.START_HEIGHT + 10 + 75 * Math.cos(i * .8)); }
+          lane.next = 330 + 9 * N.PILL_GAP + 120;
+          continue;
+        }
+        const kind = n % 4;
+        if (kind === 2) { // a slope, across into the next level (on the top level: a hill)
+          const top = level === N.LEVELS - 1, count = 9;
+          const y = base + (top ? 250 : 330) + r() * 100;
+          for (let i = 0; i < count; i++) pill(x + i * 95, y + (top ? 200 * Math.sin(i / (count - 1) * Math.PI) : 62 * i));
+          x += count * 95;
+        } else if (kind === 3) { // a loop: hold all the way round
+          const y = base + 220 + r() * 220;
+          for (let i = 3; i > 0; i--) pill(x + (3 - i) * 100, y + 12 * i * i * .5);
+          for (const p of g.loop) pill(x + 300 + p[0], y + p[1], false, p[1] > 200);
+          x += 560;
+        } else { // a wave
+          const count = 7 + Math.floor(r() * 4), y = base + 250 + r() * 300, turn = r() * 6.28;
+          for (let i = 0; i < count; i++) pill(x + i * N.PILL_GAP, y + 75 * Math.cos(i * .8 + turn));
+          x += count * N.PILL_GAP;
+        }
+        if (n % N.BOOST_EVERY === 1) { pill(x + 150, base + 420 + r() * 160, true); x += 220; }
+        lane.next = x + N.TRAIL_GAP[level] * air * (.7 + .6 * r());
+      }
+    });
+  }
+
+  function score(g, what, points, more) { points = Math.round(points); g.score += points; g.scored.push(Object.assign({ what, points }, more)); }
+
+  // Every whole turn scores, in a trip too: the taller and the more in a row, the more it is worth.
+  function loopScore(g) {
+    const metres = (g.high - g.low) / N.METRE, big = metres >= SCORE.BIG_LOOP; g.row++; g.biggest = Math.max(g.biggest, metres);
+    if (g.gap) g.gapLoops++;
+    score(g, 'loop', Math.round(metres * SCORE.LOOP_METRE * Math.min(SCORE.ROW_MOST, g.row) * (big ? 2 : 1) / 10) * 10, { metres, row: g.row, big });
+  }
+
+  // One more loop in the count: landed, or a green pill.
+  function count(g) {
+    if (g.trip) return;
+    g.loops++; g.spin = 0; g.grace = 1; g.news.push('loop');
+    if (g.loops < N.LOOPS) return;
+    g.loops = 0; g.grace = 0;
+    g.trip = { age: 0, left: N.TRIP_TIME, full: N.TRIP_TIME, level: Math.min(N.LEVELS - 1, Math.max(0, levelAt(g.cat.y)) + 1), part: 'wind', balls: N.LOOPS };
+    score(g, 'trip', SCORE.TRIP); g.news.push('trip');
+  }
+
+  // Tripping balls: curl up, get thrown into the next level, then fly fast and light there. The thumb still steers.
+  function trip(g, hold) {
+    const c = g.cat, t = g.trip, dt = N.STEP, base = t.level * N.LEVEL;
+    t.age += dt; if (!g.runup || t.left > N.TRIP_WARN + .1) t.left -= dt; // a trip in the run-up lasts at least to the edge
+    if (g.gap) t.left = Math.max(.01, (g.end - c.x) / N.TRIP_SPEED); // and over the jump it lasts right across: there the balls count down the way left, not the time
+    if (t.part === 'wind') {
+      const k = Math.exp(-dt * 7); c.vx = 90 + (c.vx - 90) * k; c.vy *= k; c.x += c.vx * dt; c.y += c.vy * dt;
+      if (t.age >= N.TRIP_WIND) { t.part = 'throw'; g.news.push('throw'); }
+    } else if (t.part === 'throw') {
+      const k = Math.exp(-dt * 12); c.vx = 420 + (c.vx - 420) * k; c.vy = N.TRIP_THROW + (c.vy - N.TRIP_THROW) * k; c.x += c.vx * dt; c.y += c.vy * dt;
+      if (c.y > base + N.LEVEL * .35) { t.part = 'ride'; g.round = 0; } // the throw is not part of a loop
+    } else {
+      const was = angle(c);
+      move(c, hold, dt, N.TRIP_FALL);
+      if (g.gap || g.runup) { c.x += N.TRIP_WIND_ON * dt; t.front = (t.front || c.x - 350) + N.TRIP_WIND_ON * dt; if (c.x < t.front) { c.x = t.front; c.vx += 2200 * dt; } } // to the jump and over it, a trip is carried along, so even circling gets across, and nobody can stay circling for points. `front` is a line that moves on behind it, so it can't fly back either
+      const v = speed(c), want = v + (N.TRIP_SPEED - v) * (1 - Math.exp(-dt * 1.8)); c.vx *= want / v; c.vy *= want / v;
+      const low = base + 300 - c.y, high = c.y - base - N.LEVEL * N.TRIP_HIGH; // a soft floor and a soft ceiling keep it there
+      turned(g, was, hold); if (g.round >= 1) { g.round = 0; loopScore(g); }
+      if (low > 0 && c.vy < 260) c.vy += Math.min(low, 200) * 13 * dt;
+      if (high > 0 && c.vy > -200) c.vy -= Math.min(high, 200) * 9 * dt;
+    }
+    const balls = t.left < N.TRIP_WARN ? Math.max(0, Math.ceil(t.left / N.TRIP_WARN * N.LOOPS)) : N.LOOPS;
+    if (balls < t.balls) { t.balls = balls; g.news.push('ball'); }
+    g.longest = Math.max(g.longest, t.age);
+    if (t.left <= 0) endTrip(g);
+  }
+
+  function endTrip(g) { score(g, 'long trip', Math.round(g.trip.age) * SCORE.TRIP_SECOND, { seconds: g.trip.age }); g.trip = null; g.spin = g.round = 0; g.row = 0; g.news.push('end'); }
+
+  // How far round this loop is, and how tall it has been.
+  function turned(g, was) {
+    g.round = Math.max(0, g.round + wrap(angle(g.cat) - was) / N.LOOP);
+    if (g.round < .02) g.low = g.high = g.cat.y; else { g.low = Math.min(g.low, g.cat.y); g.high = Math.max(g.high, g.cat.y); }
+  }
+
+  // Where in the stage it is: the run-up, the jump, the far side.
+  function stageStep(g) {
+    const c = g.cat;
+    if (!g.runup && !g.gap && !g.crossed && c.x >= g.edge - RUNUP && c.x < g.edge) { g.runup = true; g.news.push('runup'); }
+    if (!g.gap && !g.crossed && c.x >= g.edge) {
+      g.runup = false; g.gap = true; c.heavy = g.rules.heavy; // dead air: it slows you much sooner, unless you are tripping
+       g.powered = !!g.trip; g.news.push('gap');
+      if (g.trip) g.trip.balls = N.LOOPS;
+    }
+    if (g.gap && c.x >= g.end) {
+      g.gap = false; c.heavy = 0; g.crossed = N.STEP; g.news.push('crossed');
+      score(g, 'jump', SCORE.JUMP * (g.stage + 1) + g.gapLoops * SCORE.JUMP_LOOP + (g.trip ? SCORE.JUMP_TRIP : 0), { loops: g.gapLoops, trip: !!g.trip, low: c.y < 150 });
+    }
+  }
+  // Across: the thumb can rest. It levels out and rises clear of the base by itself.
+  function glide(g) {
+    const c = g.cat, dt = N.STEP, k = Math.exp(-dt * 3), up = Math.max(-200, Math.min(500, (Math.max(420, c.y) - c.y) * 3));
+    c.held = 0; c.vx = 560 + (c.vx - 560) * k; c.vy = up + (c.vy - up) * k; c.x += c.vx * dt; c.y += c.vy * dt;
+    if ((g.crossed += dt) > N.CHEER) { if (g.trip) endTrip(g); g.done = true; g.news.push('stage'); }
+  }
+
+  const angle = c => Math.atan2(c.vy, c.vx), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+  function step(g, hold) {
+    g.ate.length = g.news.length = g.scored.length = 0;
+    if (g.over || g.done) return;
+    const c = g.cat, dt = N.STEP;
+    if (!hold && c.held > 0 && c.held < N.SHORTEST_PRESS) hold = true;
+    g.time += dt;
+    if (g.crossed) glide(g);
+    else if (g.trip) trip(g, hold);
+    else {
+      const was = angle(c); move(c, hold, dt, g.gap && g.rules.power ? N.GAP_FALL : 1);
+      g.spin = Math.max(0, g.spin + wrap(angle(c) - was) / N.LOOP); // falling turns the nose back down, so flapping never adds up to a loop
+      turned(g, was); g.round = g.spin;
+      if (hold && g.spin >= 1) { g.round = 0; loopScore(g); push(c, N.LOOP_LIFT); count(g); }
+      else if (g.loops && !hold && (g.grace -= dt / N.GRACE) <= 0) { g.lost = g.loops; g.loops = 0; g.grace = 0; g.row = 0; g.news.push('lost'); }
+      else if (!g.loops) g.row = 0;
+    }
+    g.pull = Math.max(0, g.pull - dt);
+    if (g.streak && (g.streakLeft -= dt) <= 0) g.streak = 0;
+    const keep = [], pull = g.trip && g.trip.part === 'ride' ? N.TRIP_PULL : g.pull > 0 ? N.PULL : 0;
+    for (const p of g.pills) {
+      const dx = p.x - c.x, dy = p.y - c.y, far = dx * dx + dy * dy, reach = N.REACH + (p.big ? 22 : 0);
+      if (far < reach * reach) {
+        p.streak = ++g.streak; g.streakLeft = N.STREAK_TIME; g.ate.push(p);
+        push(c, p.big ? N.BOOST_LIFT : N.PILL_LIFT * (1 + N.STREAK_LIFT * Math.min(N.STREAK_MOST, g.streak - 1)));
+        if (g.loops) g.grace = Math.min(1, g.grace + N.GRACE_PILL);
+        if (p.big) { g.boosts++; g.pull = N.PULL_TIME; g.news.push('boost'); score(g, 'green', SCORE.GREEN, p); }
+        else if (p.tab) { g.eaten++; g.tablets.push(p.tab); g.news.push('tablet'); score(g, 'tablet', SCORE.TABLET, p); }
+        else { g.eaten++; g.news.push('pill'); score(g, 'pill', SCORE.PILL, p); }
+        if (g.streak % 10 === 0) score(g, 'streak', SCORE.STREAK, { streak: g.streak });
+        if (g.trip && g.trip.left > N.TRIP_WARN) g.trip.left = Math.min(N.TRIP_MOST - g.trip.age, g.trip.left + N.TRIP_PILL * (p.big ? 4 : 1));
+        else if (p.big && !g.crossed) count(g);
+      } else if (dx > -900) {
+        if (pull && !p.big && far < pull * pull) { const q = Math.sqrt(far), go = Math.min(q, 950 * dt); p.x -= dx / q * go; p.y -= dy / q * go; }
+        keep.push(p);
+      }
+    }
+    if (keep.length !== g.pills.length) g.pills = keep;
+    lay(g); stageStep(g);
+    g.far = Math.max(g.far, c.x);
+    g.top = Math.max(g.top, c.y);
+    g.best = Math.max(g.best, levelAt(c.y));
+    if (c.y <= N.GROUND) { c.y = N.GROUND; g.over = true; g.news.push('landed'); }
+  }
+
+  const api = { N, create, step, move, speed, energy, levelAt, wings, random };
+  if (typeof module !== 'undefined') module.exports = api; else root.Flight = api;
+})(this);
+</script>
+<script>
+// The pussybird: knife-cut shapes on joints. Only joints move; the head is one fixed shape.
+// Its limbs change pose 12 times a second, like cut paper; where it is and where it points stay smooth.
+// Drawn in flight units, facing right, y down. The thumb's point (what the rules call the cat) is its chest, at 0,0:
+// the face sits inside the pill reach, and the body trails back along the path it has just flown.
+(function (root) {
+  'use strict';
+  const INK = '#18121a', PINK = '#ff3a96', YEL = '#ffe212', PAPER = '#faf4e4', GREY = '#d6d0c0', HOT = '#ff6a13';
+  const BEAT = 1 / 12, LINE = 4.6, HALO = 5.5, FLOOR = 34; // FLOOR: how far under 0,0 it lies on the ground
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
+  const turnTo = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+  const path = (p, into) => { // one closed cut; always wound the same way, so shapes join cleanly
+    let area = 0;
+    for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    const q = area < 0 ? p.slice().reverse() : p;
+    q.forEach((v, i) => i ? into.lineTo(v[0], v[1]) : into.moveTo(v[0], v[1])); into.closePath();
+  };
+
+  // ---- the head, the same knife-cuts every time ----
+  const K = .36; // drawn big, used small
+  const ring = (x, y, r, n = 14) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(i * 2 * Math.PI / n), y + r * Math.sin(i * 2 * Math.PI / n)]);
+  const HEAD = [[-98, -52], [-108, -182], [-30, -100], [36, -102], [108, -184], [106, -50], [132, 0], [106, 16], [122, 46], [88, 50], [58, 88], [6, 100], [-46, 90], [-84, 52], [-120, 46], [-100, 16], [-126, 0]];
+  const EARS = [[[-88, -84], [-93, -148], [-48, -98]], [[88, -86], [93, -150], [54, -100]], [[-18, -101], [5, -66], [24, -101]]];
+  const EYES = [[-46, -14], [56, -14]];
+  const MOUTH = {
+    grin: [[[-54, 42], [-26, 54], [7, 46], [40, 54], [68, 40], [50, 76], [8, 88], [-36, 78]], [[-36, 54], [-16, 56], [-24, 74]], [[32, 56], [52, 52], [42, 73]]],
+    wide: [[[-50, 38], [6, 32], [64, 36], [66, 74], [34, 108], [-22, 108], [-54, 76]], [[-44, 41], [-20, 38], [-31, 62]], [[36, 36], [58, 38], [46, 62]]],
+    shut: [[[-44, 58], [-18, 66], [6, 60], [30, 66], [56, 56], [32, 76], [6, 70], [-20, 76]]],
+    trip: [[[-62, 34], [-26, 46], [7, 40], [42, 46], [76, 32], [66, 74], [34, 104], [-22, 104], [-54, 74]], [[-44, 46], [-20, 49], [-31, 68]], [[36, 49], [60, 44], [48, 67]]],
+    down: [[[-34, 80], [-20, 64], [6, 59], [34, 64], [48, 80], [32, 72], [6, 68], [-20, 72]]],
+  };
+
+  function create() {
+    const s = { t: 0, n: 0, ahead: 0, bend: 0, tail: 0, tip: 0, tired: 0, dive: 0, hold: false, gulp: 0, big: 0, land: -1, wasLand: -1, blink: 3, cheer: 0, cheers: 0, sad: 0, after: 0, loops: 0, spin: 0, trip: null, waves: 0, art: null, flip: 1, lift: 0 };
+    return { s, FLOOR, update: (dt, now) => update(s, dt, now), draw: (d, x, y, k, nose, o) => draw(s, d, x, y, k, nose, o) };
+  }
+
+  // now: { nose, turn, v, hold, worn, lively, ate: 0 | 1 | 2, near, land: seconds since landing or -1 }
+  function update(s, dt, now) {
+    const curl = now.land >= 0 ? 0 : clamp(now.turn / Math.max(now.v, 200), -.006, .0115); // how tightly the path bends
+    s.bend += (curl - s.bend) * (1 - Math.exp(-dt * 14));
+    s.tail += (curl - s.tail) * (1 - Math.exp(-dt * 7));
+    s.tip += (s.tail - s.tip) * (1 - Math.exp(-dt * 7));
+    s.tired += (Math.max(now.worn, clamp(1 - now.lively * 3.2, 0, 1)) - s.tired) * (1 - Math.exp(-dt * 5));
+    s.dive += ((!now.hold && Math.sin(now.nose) < -.72 ? 1 : 0) - s.dive) * (1 - Math.exp(-dt * 9));
+    s.gulp = Math.max(0, s.gulp - dt); s.big = Math.max(0, s.big - dt); s.blink -= dt; s.ahead += dt;
+    if (now.ate) { s.gulp = now.ate > 1 ? .7 : .26; if (now.ate > 1) s.big = .9; }
+    s.cheer = Math.max(0, s.cheer - dt); s.sad = Math.max(0, s.sad - dt); s.after = Math.max(0, s.after - dt); s.waves += dt;
+    const part = now.trip ? now.trip.part : '', jump = part !== (s.trip ? s.part : '') || now.loops !== s.loops; s.part = part;
+    s.trip = now.trip || null; s.loops = now.loops || 0; s.spin = now.spin || 0;
+    const sudden = jump || now.hold !== s.hold || (now.land >= 0) !== (s.land >= 0) || now.ate;
+    if (now.hold && !s.hold) s.n = 0; // a press starts on the down beat, at once
+    s.hold = now.hold; s.land = now.land;
+    if (s.ahead >= BEAT || sudden || !s.art) { s.ahead = sudden ? 0 : s.ahead % BEAT; s.n++; if (s.blink < -.16) s.blink = 2.4 + (s.n * 7 % 5) * .5; const p = pose(s, now); p.n = s.n; s.art = build(p); }
+  }
+
+  // ---- poses: what every joint does ----
+  const FLAP = [[1.3, .32], [.4, .38], [-.5, .34], [.55, .15]]; // the beat: wing angle (0 back, + up), how far the feathers spread
+  function pose(s, now) {
+    const n = s.n, two = n % 2 ? 1 : -1, four = n % 4, t = s.tired;
+    const p = { bend: s.bend, tail: [.2 + s.tail * 20, .5 + s.tail * 20, .6 + s.tip * 24], head: -s.bend * 24, hx: 0, hy: 0, lift: 0, eye: 'on', mouth: 'grin', legs: null, wing: null, far: null, y: 0, lively: now.lively };
+    if (now.dance >= 0) return dancing(s, p, now.dance);
+    if (s.land >= 0) return landed(s, p, now);
+    if (s.trip) return tripping(s, p, now);
+    if (now.hold) { // wings beat, legs run on nothing
+      const [a, w] = FLAP[four], weak = 1 - .68 * t;
+      p.wing = [mix(-.35, a, weak), w]; p.far = [mix(-.15, [1.45, .75, .15, .8][four], weak), w * .85];
+      const run = [[1.25, .1, -.9, -.1], [.75, .7, -.3, -.75], [.1, 1.25, -.05, -1.15], [.6, .6, -.6, -.5]][four];
+      p.legs = run; p.y = [2, -2, -4, 0][four];
+    } else { // letting go: legs out, wings spread to catch the air; in a steep fall everything is swept back
+      const q = s.dive;
+      p.wing = [mix(1.02 + .1 * two, .1, q), mix(.42, .09, q)]; p.far = [mix(1.4 - .1 * two, .32, q), mix(.4, .09, q)];
+      p.legs = [mix(1.0 + .14 * two, -1.25, q), mix(.55 - .14 * two, -1.0, q), mix(-.95 - .14 * two, -1.45, q), mix(-.45 + .14 * two, -1.25, q)];
+      p.tail = [mix(.25, .05, q) + s.tail * 30, mix(.75, .05, q) + s.tail * 34 + .1 * two, mix(.95, -.05, q) + s.tip * 40 - .22 * two * (1 - q * .5)];
+      p.mouth = q > .5 ? 'wide' : 'grin';
+    }
+    if (t > .35) { // tired: everything hangs the way gravity pulls
+      const down = clamp(turnTo(-now.nose), -1.3, 1.3), k = (t - .35) / .65;
+      p.legs = p.legs.map((a, i) => mix(a, down + [.16, -.1, .1, -.16][i] * two, k));
+      p.tail = p.tail.map((a, i) => mix(a, -.35 - i * .25, k)); p.head += .28 * k; p.hy += 6 * k;
+      p.eye = 'half'; p.mouth = 'shut';
+      if (!now.hold) { p.wing = [mix(p.wing[0], -.3 + .08 * two, k), .2]; p.far = [mix(p.far[0], -.1, k), .2]; }
+    } else if (s.blink < 0) p.eye = 'half';
+    if (now.near && t < .8) p.mouth = 'wide';
+    if (now.hold && t < .35 && s.loops && s.spin > .12) { // the second loop: stretched out long like a diver; the third: knees up, a cannonball
+      if (s.loops === 1) { p.legs = [1.45 + .08 * two, 1.3 - .08 * two, -1.35 - .08 * two, -1.2 + .08 * two]; p.tail = p.tail.map(a => a * .5); }
+      else { p.legs = [1.9, 1.7, .9 + .1 * two, .7 - .1 * two]; p.bend += .006; p.tail = [1.1, 1.3, 1.1]; p.head += .15; }
+    }
+    if (s.loops && (p.eye === 'on' || p.eye === 'half' && t < .35)) p.eye = s.loops > 1 ? 'huge' : 'more'; // pupils grow with the count
+    if (s.sad > 0) { p.eye = 'wide'; p.mouth = 'down'; p.head += .22; p.tail = [-.4, -.5, -.4]; }
+    if (s.after > 0) { p.eye = 'half'; p.mouth = s.after > .5 ? 'wide' : 'down'; p.head += .25 * two * Math.min(1, s.after); } // shakes it off
+    if (s.gulp > 0) { p.eye = 'wide'; p.mouth = s.gulp > .16 && s.big > 0 ? 'wide' : 'shut'; p.hx = 4; p.tail = p.tail.map(a => a * .5); }
+    if (s.cheer > 0) { // a loop landed: one, arms and wings flung up; two, a full star jump
+      const k = s.cheers > 1; p.wing = [1.5 + .1 * two, k ? .55 : .42]; p.far = [1.95 - .1 * two, k ? .5 : .36]; p.mouth = k ? 'trip' : 'wide'; p.y -= k ? 7 : 3;
+      p.legs = k ? [1.5, .5 + .1 * two, -1.5, -.5 - .1 * two] : [1.5 + .1 * two, 1.1, p.legs[2], p.legs[3]]; p.tail = k ? [.9, .7, .5] : [.6, .6, .4];
+    }
+    if (s.big > 0) { p.legs = [1.5 + .1 * two, 1.2, -1.5 - .1 * two, -1.2]; p.tail = [.05 * two, -.05 * two, .1 * two]; p.head -= .1; }
+    return p;
+  }
+
+  // Tripping balls: rolls up tight, is fired like a rocket, then swims through the air in slow waves, far too happy.
+  function tripping(s, p, now) {
+    const n = s.n, two = n % 2 ? 1 : -1, w = s.waves, t = s.trip; p.eye = t.balls > 2 ? 'trip' : 'huge'; p.mouth = 'trip'; p.lively = 1;
+    if (t.part === 'wind') { p.bend = .046; p.tail = [1.1, 1.2, 1]; p.legs = [1.7, 1.5, 1.3, 1.1]; p.wing = [-.2, .1]; p.far = [0, .1]; p.head = -.5; p.mouth = 'shut'; return p; }
+    if (t.part === 'throw') { p.bend = 0; p.head = -.08; p.legs = [1.62, 1.4, -1.55 - .1 * two, -1.4 + .1 * two]; p.wing = [.12 + .1 * two, .13]; p.far = [.3 - .1 * two, .13]; p.tail = [.1 * two, -.25 * two, .3 * two]; p.mouth = 'wide'; return p; }
+    p.bend += .011 * Math.sin(w * 4.2); p.head = -p.bend * 20 + .12 * Math.sin(w * 2.1);
+    p.tail = [.75 * Math.sin(w * 4.2 - .9), .95 * Math.sin(w * 4.2 - 1.9), 1.1 * Math.sin(w * 4.2 - 2.9)];
+    const beat = now.hold ? Math.sin(w * 15) : Math.sin(w * 3.4) * .45 + .45; p.wing = [.55 + .8 * beat, .5]; p.far = [.95 + .75 * beat, .46];
+    const q = now.hold ? 9 : 4.2; p.legs = [1.15 + .6 * Math.sin(w * q), .75 + .6 * Math.sin(w * q + 2.2), -.85 + .6 * Math.sin(w * q + 1.1), -.6 + .6 * Math.sin(w * q + 3.3)]; p.y = 5 * Math.sin(w * 4.2 + .6);
+    if (now.near || s.gulp > 0) p.mouth = s.gulp > .16 ? 'shut' : 'wide';
+    return p;
+  }
+
+  // The summary: it stands up on its hind legs and dances, three moves of two seconds each. It is drawn nose up (1.35), so the head turns back by as much and the face stays level.
+  const UP = 1.35;
+  function dancing(s, p, t) {
+    const beat = Math.floor(t * 4) , q = beat % 2, two = q ? 1 : -1, move = Math.floor(beat / 8) % 3; p.lively = 1; p.bend = .008 * two; p.head = UP + .2 * two; p.hx = -4; p.hy = -16; p.y = 0; p.eye = beat % 8 === 7 ? 'half' : 'huge'; p.mouth = 'trip';
+    p.lift = q ? 0 : 9; p.tail = [-1.1 + .5 * two, -.6 + .6 * two, .9 * two];
+    if (move === 0) { p.legs = [.9 + .6 * two, .9 - .6 * two, -1.15 - .25 * two, -1.45 + .25 * two]; p.wing = [1 + .45 * two, .42]; p.far = [1.1 - .45 * two, .4]; } // arms pumping in turn
+    else if (move === 1) { p.legs = [1.5 - .9 * q, 1.25 - .9 * q, -1.5 + .7 * q, -1.55]; p.wing = [.4 + 1.1 * q, .5]; p.far = [.7 + 1.1 * q, .46]; p.lift = q ? 20 : 0; p.mouth = q ? 'wide' : 'trip'; } // jumps, everything flung up
+    else { p.legs = [1.5, -.2 + .3 * two, -1.3 + .3 * two, -1.3 - .3 * two]; p.wing = [1.5 + .15 * two, .5]; p.far = [.1 - .15 * two, .3]; p.head = UP - .3 + .12 * two; p.mouth = 'grin'; } // one paw to the ceiling
+    return p;
+  }
+
+  // The flop: smack, bounce, smack, then it gives up one piece at a time.
+  function landed(s, p) {
+    const t = s.land, flat = [1.5, 1.32, -1.5, -1.3], two = s.n % 2 ? 1 : -1;
+    p.bend = 0; p.head = .06; p.tail = [.55, .8, .6]; p.legs = flat; p.hy = 9; p.lively = 1;
+    if (t < .1) { p.wing = [1.5, .5]; p.far = [1.8, .45]; p.eye = 'wide'; p.mouth = 'wide'; p.tail = [1, 1, .9]; }
+    else if (t < .3) { p.lift = t < .2 ? 26 : 15; p.legs = [.75, .2, -.35, -.8]; p.wing = [-.5, .4]; p.far = [-.3, .4]; p.eye = 'wide'; p.mouth = 'wide'; p.tail = [-.2, -.5, -.3]; p.head = -.12; p.hy = 0; }
+    else if (t < .46) { p.wing = [1.25, .48]; p.far = [1.6, .42]; p.eye = 'wide'; p.mouth = 'shut'; }
+    else {
+      const a = Math.min(3, Math.floor((t - .46) / .085)), b = Math.min(3, Math.floor((t - .68) / .085));
+      p.wing = [[.95, .55, .12, .02][a], [.44, .36, .3, .26][a]]; p.far = [b < 0 ? 1.55 : [1.3, 1.05, .85, .78][b], .3];
+      p.tail = t < .95 ? [.5, .75, .5] : t < 1.05 ? [.2, .2, .1] : [-.02, .03, .02];
+      p.head = t < .8 ? .06 : .15; p.hy = t < .8 ? 9 : 12; p.hx = t < .8 ? 0 : 6;
+      p.eye = t < .8 ? 'half' : 'down'; p.mouth = 'down';
+      if (t > 1.3) { // still breathing, just
+        if (Math.floor(t / .95) % 2) { p.breath = 2; p.hy -= 1.5; }
+        const q = t % 3.1; if (q > 2.5) p.tail[2] = q < 2.75 ? .75 : .3;
+        if (t % 4.3 > 4.1) p.eye = 'shut';
+      }
+    }
+    return p;
+  }
+
+  // ---- cutting the shapes for a pose ----
+  function build(p) {
+    const parts = [], all = new Path2D(), fur = 'fur', ink = INK, white = 'white';
+    const part = (pts, fill, cuts, cutInk) => { // an outlined piece, and cuts inside it
+      const q = new Path2D(); path(pts, q); path(pts, all);
+      let c = null; if (cuts) { c = new Path2D(); for (const k of cuts) path(k, c); }
+      parts.push([q, fill, c, cutInk || ink]);
+    };
+    // the spine runs back from the chest and bends the way the path did
+    const walk = (x, y, a0, bends, step) => { const out = [[x, y, a0]]; let a = a0; for (const b of bends) { a += b / 2; x -= Math.cos(a) * step; y -= Math.sin(a) * step; a += b / 2; out.push([x, y, a]); } return out; };
+    const side = (q, h) => [q[0] + Math.sin(q[2]) * h, q[1] - Math.cos(q[2]) * h]; // + is the back, - the belly
+    const sp = walk(4, 15, 0, [1, 1, 1, 1, 1].map(() => p.bend * 19), 19), hip = sp[4], rump = sp[5], up = p.breath || 0;
+
+    const leg = (q, drop, a, far, hind) => {
+      const o = side(q, -drop), t = a - q[2], c = Math.cos(t), s = Math.sin(t);
+      const P = (x, y) => [o[0] + x * c + y * s, o[1] - x * s + y * c]; // y runs down the leg, x forward
+      const w = hind ? 13 : 11;
+      part([P(-w, -8), P(w, -9), P(8, 20), P(7, 33), P(19, 35), P(18, 46), P(-7, 46), P(-8, 21)], far ? ink : fur, far ? null : [[P(7, 39), P(19, 38), P(19, 41)]]);
+    };
+    const wing = (r, [a, spread], far) => {
+      const X = r[0], Y = r[1], lens = [112, 106, 88, 64], cuts = [];
+      for (let i = 3; i >= 0; i--) {
+        const t = a - r[2] * -1 + spread * (1.3 - i), c = -Math.cos(t), s = -Math.sin(t), L = lens[i], w = 12;
+        const P = (l, h) => [X + c * l - s * h, Y + s * l + c * h];
+        part([P(0, -6), P(L * .55, -w), P(L, 0), P(L * .58, w), P(0, 6)], far ? ink : white, far ? null : [[P(L * .4, -1.5), P(L * .88, 0), P(L * .4, 4)]]);
+      }
+      if (!far) part([[X - 13, Y + 8], [X - 7, Y - 11], [X + 11, Y - 11], [X + 15, Y + 5], [X + 2, Y + 13]], white);
+    };
+    const back = side(sp[2], 9);
+    wing([back[0] + 9, back[1] - 3, sp[2][2]], p.far, true);
+    leg(hip, 5, p.legs[3], true, true); leg(sp[0], 6, p.legs[1], true);
+
+    { // tail: a saw-toothed ribbon
+      const bends = [p.tail[0] * .5, p.tail[0] * .5, p.tail[1] * .5, p.tail[1] * .5, p.tail[2] * .5, p.tail[2] * .5];
+      const q = walk(rump[0] + 8 * Math.cos(rump[2]), rump[1] - 2, rump[2], bends, 15), wide = [9, 10, 10.5, 11, 11, 9.5, 2], a = [], b = [];
+      q.forEach((v, i) => { a.push(side(v, wide[i])); b.unshift(side(v, -wide[i])); if (i < 6) { const m = [(v[0] + q[i + 1][0]) / 2, (v[1] + q[i + 1][1]) / 2, v[2]]; if (i > 0) { a.push(side(m, wide[i] + 5.5)); b.unshift(side(m, -wide[i] - 5.5)); } } });
+      part([...a, ...b], fur, [[side(q[4], 7), side(q[5], 9), q[6], side(q[5], -1)]]);
+    }
+    part([[20, 2], ...[[0, 21], [1, 17], [2, 17 + up], [3, 19 + up], [4, 21], [5, 14]].map(([i, h]) => side(sp[i], h)), ...[[5, -10], [4, -18], [3, -14], [2, -16], [1, -18], [0, -19]].map(([i, h]) => side(sp[i], h)), [20, 27]], fur,
+      [2.3, 3.2, 4.1].map(i => { const k = Math.floor(i), f = i - k, u = sp[k], v = sp[k + 1], q = [mix(u[0], v[0], f), mix(u[1], v[1], f), u[2]], e = side(q, 20), g = side(q, -1); return [[e[0] - 5, e[1]], [e[0] + 6, e[1]], [g[0] + 7, g[1]]]; }));
+    leg(hip, 4, p.legs[2], false, true); leg(sp[0], 7, p.legs[0], false);
+    wing([back[0], back[1], sp[2][2]], p.wing, false);
+
+    { // head last, always whole
+      const c = Math.cos(p.head) * K, s = Math.sin(p.head) * K, X = 15 + p.hx, Y = -12 + p.hy;
+      const G = q => q.map(([x, y]) => [X + x * c - y * s, Y + x * s + y * c]), m = MOUTH[p.mouth];
+      part(G(HEAD), fur, [...EARS, [[-6, 30], [20, 30], [7, 44]], m[0]].map(G)); parts[parts.length - 1][5] = true;
+      const lay = (list, fill) => { const q = new Path2D(); for (const k of list) path(G(k), q); parts.push([q, fill, null, null, true]); };
+      if (m.length > 1) lay(m.slice(1), white);
+      const big = p.eye === 'wide' ? 1.12 : 1, rings = r => EYES.map(([x, y]) => ring(x, y, r * big));
+      lay(rings(49), ink);
+      if (p.eye === 'trip') { const q = 2 * (Math.floor(p.n / 3) % 2); lay(rings(39), HOT); lay(rings(31 - q), white); lay(rings(23 + q), ink); lay(rings(14), HOT); lay(rings(6), ink); } // same eyes, other rings
+      else if (p.eye === 'more' || p.eye === 'huge') { const q = p.eye === 'huge' ? 35 : 31; lay(rings(39), 'eye'); lay(rings(q), ink); lay(rings(q * .5), white); if (q > 33) lay(rings(9), HOT); }
+      else if (p.eye === 'shut') lay(rings(41), fur); else {
+        lay(rings(39), p.eye === 'down' ? white : 'eye'); lay(rings(p.eye === 'wide' ? 20 : 25), ink); if (p.eye !== 'down') lay(rings(p.eye === 'wide' ? 9 : 12), white);
+      }
+      if (p.eye === 'half' || p.eye === 'down') { // heavy lids: fur laid over the top of each eye
+        const sag = p.eye === 'down' ? 7 : 0, E = EYES.map(([x, y], i) => { const k = i ? 1 : -1; return [x, y - 2, -k * sag, k * sag]; });
+        lay(E.map(([x, y, l, r]) => [[x - 48, y + l], [x - 46, y - 24], [x - 22, y - 50], [x + 22, y - 50], [x + 46, y - 24], [x + 48, y + r]]), fur);
+        lay(E.map(([x, y, l, r]) => [[x - 52, y - 5 + l], [x + 52, y - 5 + r], [x + 52, y + 6 + r], [x - 52, y + 6 + l]]), ink);
+      }
+      if (p.eye === 'shut') lay(EYES.map(([x, y]) => [[x - 46, y], [x, y + 9], [x + 46, y], [x, y + 19]]), ink);
+    }
+    return { parts, all, y: p.y || 0, lift: p.lift, lively: p.lively };
+  }
+
+  const PINKS = Array.from({ length: 6 }, (_, i) => { const t = i / 5, a = [226, 130, 170], b = [255, 58, 150]; return `rgb(${a.map((v, j) => Math.round(mix(v, b[j], t))).join()})`; });
+  function shadow(d, art) { d.lineJoin = 'bevel'; d.strokeStyle = INK; d.lineWidth = HALO * 2 + 2; d.stroke(art.all); }
+  function figure(d, art, o) {
+    const paper = o.grey ? GREY : PAPER, fills = { fur: o.fur || PINKS[Math.round(clamp(art.lively * 2.4, 0, 1) * 5)], white: paper, eye: YEL };
+    d.lineJoin = 'bevel'; d.strokeStyle = paper; d.lineWidth = LINE + HALO * 2; d.stroke(art.all);
+    d.lineJoin = 'miter'; d.miterLimit = 3; d.strokeStyle = INK; d.lineWidth = LINE;
+    for (const [p, fill, cuts, cutInk, bare, ring] of art.parts) {
+      if (ring) { d.strokeStyle = paper; d.lineWidth = LINE + 8; d.stroke(p); d.strokeStyle = INK; d.lineWidth = LINE; } // the head is cut out on its own, so nothing tangles with the face
+      if (!bare) d.stroke(p);
+      d.fillStyle = fills[fill] || fill; d.fill(p);
+      if (cuts) { d.fillStyle = cutInk; d.fill(cuts); }
+    }
+  }
+  // k: page pixels for one unit. o.grey: below the base, the paper is dirty. o.fur: something else to fill the fur with.
+  // Cut afresh every frame: on a slowed processor that beat turning a saved picture of it.
+  function draw(s, d, x, y, k, nose, o = {}) {
+    const art = s.art; if (!art) return;
+    const place = (ox, oy, f) => { d.save(); d.translate(x + ox, y + oy - art.lift * k); d.rotate(-nose); d.scale(k, k * s.flip); d.translate(0, art.y); f(); d.restore(); };
+    place(5.5 * k, 7.5 * k, () => shadow(d, art)); // the black edge always falls the same way
+    place(0, 0, () => figure(d, art, o));
+  }
+
+  // A paper echo of where it just was: one flat colour, no face. Cut once into its own small picture, then only copied: drawing it afresh every frame was far too slow.
+  const BOX = 310, BACK = 68; // units: wide enough for the cat at any angle, its middle this far behind the chest
+  function echo(s, old, k, dots, nose, colour) {
+    const c = old || document.createElement('canvas'), w = Math.ceil(BOX * k * dots), d = c.getContext('2d'), art = s.art;
+    if (c.width !== w) c.width = c.height = w; else { d.setTransform(1, 0, 0, 1, 0, 0); d.clearRect(0, 0, w, w); }
+    d.setTransform(dots, 0, 0, dots, w / 2, w / 2); d.rotate(-nose); d.scale(k, k); d.translate(BACK, art.y); d.lineJoin = 'bevel';
+    d.lineWidth = LINE + HALO * 2; d.strokeStyle = PAPER; d.stroke(art.all); d.lineWidth = LINE; d.strokeStyle = d.fillStyle = colour; d.stroke(art.all); d.fill(art.all);
+    c.wide = w / dots; c.ox = -Math.cos(nose) * BACK * k; c.oy = Math.sin(nose) * BACK * k; return c;
+  }
+
+  root.Cat = { HOT, echo, create, FLOOR, PINK, INK, YEL, PAPER, GREY, path, ring };
+})(this);
+</script>
+<script>
+// What makes one stage look unlike another in the rave flyer. Each line of stages.js names one of these with `sky`.
+// To add a venue: copy one, change it, name it in stages.js. `thing` is the one background object, drawn round its own 0,0 about 260 units wide.
+(function (root) {
+  'use strict';
+  const { PAPER, ring } = root.Cat, TAU = Math.PI * 2;
+  // sky: the three levels, two close tones each, so the cat and the pills always win. shore: the line under the second level. fish: side, fin, edge.
+  // tones: the slow rings of a trip, level by level. inks: the quiet colours of the thing, outside in.
+  root.Venues = {
+    yellow: {
+      sky: [{ flat: '#ffe21c', wave: '#f1d000' }, { flat: '#2a6fdc', wave: '#1f60ca' }, { flat: PAPER, wave: '#fdeeb0' }], shore: '#1c55b4', fish: ['#5b96ee', '#3f7de2', '#184da8'], sun: '#fce78a',
+      tones: [['#ffc60a', '#ffd76a'], ['#4a86ea', '#5a6fe0'], ['#ffd9e4', '#ffe58c']],
+      thing: null, // the ring clouds in world.js
+    },
+    green: {
+      sky: [{ flat: '#35d3a4', wave: '#2bc396' }, { flat: '#7a45d2', wave: '#6e3ac4' }, { flat: PAPER, wave: '#cdf0dd' }], shore: '#5527a0', fish: ['#9d6fe8', '#8c5bde', '#5527a0'], sun: '#a9e8ca',
+      tones: [['#5fe0b9', '#20b489'], ['#9160e2', '#a35fd0'], ['#cdf0dd', '#e4d6ff']],
+      thing(poly) { // a mirror ball on a wire
+        const edge = '#1ea57c', a = '#d9fbee', b = '#8be9cb'; poly([[-3, -190], [3, -190], [3, -80], [-3, -80]], edge); poly(ring(0, 20, 104, 20), edge); poly(ring(0, 20, 96, 20), b);
+        for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const y = j * 25, w = Math.sqrt(Math.max(0, 92 * 92 - (Math.abs(y) + 11) ** 2)) / 3.5, x = i * w; if (w > 4 && (i * 3 + j * 5 + 40) % 4) poly([[x - w * .42, y + 10], [x + w * .42, y + 10], [x + w * .42, y + 30], [x - w * .42, y + 30]], (i + j * 2 + 20) % 3 ? a : PAPER); }
+      },
+    },
+    violet: {
+      sky: [{ flat: '#9a78ff', wave: '#8d69f6' }, { flat: '#0f97a6', wave: '#0b8997' }, { flat: PAPER, wave: '#e3d9ff' }], shore: '#08707c', fish: ['#4ab9c4', '#2ba7b4', '#08707c'], sun: '#c9b8ff',
+      tones: [['#b199ff', '#7f5be8'], ['#34b0bc', '#3a93d0'], ['#e3d9ff', '#ffd9e4']],
+      thing(poly) { ['#7a55e6', '#cfc0ff', '#a98dff', '#cfc0ff', '#a98dff', '#cfc0ff'].forEach((c, i) => poly(ring(0, 0, 112 - i * 13, 22), c)); poly(ring(0, 0, 38, 16), '#ffc2dc'); poly(ring(0, 0, 8, 10), '#7a55e6'); poly([[10, -100], [34, -96], [14, -44], [4, -44]], '#e9e1ff'); }, // a record
+    },
+    orange: {
+      sky: [{ flat: '#ff9a45', wave: '#fa8c34' }, { flat: '#3d4fc8', wave: '#3444b8' }, { flat: PAPER, wave: '#ffdfc0' }], shore: '#26339a', fish: ['#7180e4', '#5b6bd8', '#26339a'], sun: '#ffc88f',
+      tones: [['#ffb36a', '#ff8a5a'], ['#5d6fe0', '#7a5fd6'], ['#ffdfc0', '#ffe58c']],
+      thing(poly) { // half a sun, coming up
+        const half = r => [[-r, 60], ...Array.from({ length: 13 }, (_, i) => [-r * Math.cos(i * Math.PI / 12), 60 - r * Math.sin(i * Math.PI / 12)]), [r, 60]];
+        for (let i = 0; i < 9; i++) { const q = Math.PI * (i + .5) / 9, c = -Math.cos(q), s = -Math.sin(q); poly([[c * 82 - s * 11, 60 + s * 82 + c * 11], [c * 134, 60 + s * 134], [c * 82 + s * 11, 60 + s * 82 - c * 11]], '#ffd9a8'); }
+        poly(half(78), '#e8741c'); poly(half(70), '#fff0d6'); poly(half(50), '#ffd08a'); poly(half(28), '#fff0d6');
+      },
+    },
+  };
+
+  // ---- tablets: our own shapes, pressed thick, with a stamp ----
+  const star = (r, q) => Array.from({ length: 10 }, (_, i) => { const a = i * TAU / 10 - TAU / 4, R = i % 2 ? r * q : r; return [R * Math.cos(a), R * Math.sin(a)]; });
+  const heart = r => [[0, .95], [-.62, .42], [-1, -.1], [-.98, -.55], [-.66, -.86], [-.28, -.82], [0, -.5], [.28, -.82], [.66, -.86], [.98, -.55], [1, -.1], [.62, .42]].map(([x, y]) => [x * r, y * r]);
+  const moon = r => [[.35, -1], [-.3, -.95], [-.82, -.55], [-1, 0], [-.82, .55], [-.3, .95], [.35, 1], [.85, .66], [.3, .5], [0, 0], [.3, -.5], [.85, -.66]].map(([x, y]) => [x * r + r * .1, y * r]);
+  const flower = r => Array.from({ length: 30 }, (_, i) => { const a = i * TAU / 30 - TAU / 4, R = r * (.8 + .22 * Math.cos(a * 5 + TAU / 4 * 5)); return [R * Math.cos(a), R * Math.sin(a)]; });
+  const SHAPES = { // outline, top, side
+    smile: [r => ring(0, 0, r, 18), '#ffc22e', '#e07a00'], heart: [heart, '#6fd0ff', '#1f7fd6'], star: [r => star(r * 1.15, .58), '#ff9ad0', '#d61f7c'], moon: [moon, '#b6f5d2', '#1fa877'], flower: [r => flower(r * 1.08), '#fff6dc', '#5a7be8'],
+  };
+  root.Tablet = (d, poly, r, shape, turn) => {
+    const [cut, top, side] = SHAPES[shape], p = cut(r), deep = r * .26, low = p.map(([x, y]) => [x, y + deep]), INK = root.Cat.INK;
+    d.rotate(turn);
+    for (const q of [low, p]) poly(d, q, INK, r * .62); d.save(); d.translate(2.5, 3.5); poly(d, low, INK, r * .62); d.restore();
+    for (const q of [low, p]) poly(d, q, PAPER, r * .56); for (const q of [low, p]) { poly(d, q, INK, r * .24); poly(d, q, INK); }
+    poly(d, low, side); poly(d, p, top);
+    if (shape === 'smile') {
+      for (const s of [-1, 1]) poly(d, ring(0, 0, 1, 10).map(([x, y]) => [s * r * .34 + x * r * .13, -r * .28 + y * r * .24]), INK);
+      const m = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * (.08 + .84 * i / 10); m.push([Math.cos(a) * r * .68, r * .02 + Math.sin(a) * r * .66]); } for (let i = 10; i >= 0; i--) { const a = Math.PI * (.08 + .84 * i / 10); m.push([Math.cos(a) * r * .6, r * .02 + Math.sin(a) * r * .38]); } poly(d, m, INK);
+    } else { const g = cut(r * .56); poly(d, g, side); poly(d, g.map(([x, y]) => [x, y + r * .1]), top); } // the stamp
+  };
+})(this);
+</script>
+<script>
+// The world, cut and printed like a rave flyer: skies, clouds, fish, pills, and comedown land as one bad photocopy.
+// Nothing here knows the rules; play.js says where things are. Sizes are flight units unless a name says px.
+(function (root) {
+  'use strict';
+  const { INK, PINK, PAPER, GREY, HOT, path, ring } = root.Cat, TAU = Math.PI * 2;
+  const HOLE = '#161118'; // what shows where the bright paper is torn away: the same black as the warehouse, so it is all comedown land
+  const TILE = 1400, TALL = 1000, HEAD = 240; // the warehouse picture: how wide, how tall, and how far it reaches above the base
+  const hash = i => { let t = Math.imul(i ^ 0x5bd1e995, 0x27d4eb2d); t ^= t >>> 15; t = Math.imul(t, 0x85ebca6b); return ((t ^ (t >>> 13)) >>> 0) / 4294967296; };
+  const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+  const poly = (d, p, fill, w) => { const q = new Path2D(); path(p, q); if (w) { d.lineJoin = 'bevel'; d.lineWidth = w; d.strokeStyle = fill; d.stroke(q); } else { d.fillStyle = fill; d.fill(q); } };
+  // A picture made once: w by h units around its own 0,0, sharp at this screen's size.
+  function sprite(k, w, h, f) { const c = canvas(w * k, h * k), d = c.getContext('2d'); d.scale(k, k); d.translate(w / 2, h / 2); f(d); c.uw = w; c.uh = h; return c; }
+
+  function capsule(d, r, half, bold, turn, burst) {
+    d.rotate(turn);
+    const l = r * 1.15 + r, cut = e => { const a = l + e, b = r + e, q = r * .62; return [[-a, -b + q], [-a + q, -b], [a - q, -b], [a, -b + q], [a, b - q], [a - q, b], [-a + q, b], [-a, b - q]]; };
+    if (burst) for (let i = 0; i < 14; i++) {
+      const t = i * TAU / 14 + burst, c = Math.cos(t), s = Math.sin(t), R = i % 2 ? r * 2.7 : r * 3.3, w = r * .3, p = [[c * r * 1.5 - s * w, s * r * 1.5 + c * w], [c * R, s * R], [c * r * 1.5 + s * w, s * r * 1.5 - c * w]];
+      poly(d, p, PAPER, 6); poly(d, p, INK);
+    }
+    const line = bold ? 4 : 3, paper = bold ? 5 : 4;
+    d.save(); d.rotate(-turn); d.translate(3, 4); d.rotate(turn); poly(d, cut(line + paper), INK); d.restore();
+    poly(d, cut(line + paper), PAPER); poly(d, cut(line), INK); poly(d, cut(0), PAPER);
+    poly(d, [[1, -r], [l - r * .62, -r], [l, -r * .38], [l, r * .38], [l - r * .62, r], [-3, r]], half);
+    poly(d, [[3, -r * .62], [l - r * .6, -r * .62], [l - r * .5, -r * .3], [2, -r * .3]], PAPER);
+  }
+
+  // One of the three balls: a fat swirl of cut paper, so it is plain that it rolls.
+  function ball(d, r, turn) {
+    poly(d, ring(3, 5, r + 9, 18), INK); poly(d, ring(0, 0, r + 9, 18), PAPER); poly(d, ring(0, 0, r + 4, 18), INK); poly(d, ring(0, 0, r, 18), PAPER);
+    for (let i = 0; i < 4; i++) { const p = [], a0 = turn + i * TAU / 4; for (let j = 0; j <= 5; j++) { const a = a0 + j * .16, q = r * j / 5; p.push([q * Math.cos(a), q * Math.sin(a)]); } for (let j = 5; j >= 0; j--) { const a = a0 + j * .16 + .78, q = r * j / 5; p.push([q * Math.cos(a), q * Math.sin(a)]); } poly(d, p, HOT); }
+    poly(d, ring(0, 0, r * .26, 10), INK);
+  }
+
+  function cloud(d, seed, inks, step) {
+    const c = [[-150, 6, 62], [-85, -44, 76], [5, -74, 96], [95, -38, 80], [160, 8, 58], [60, 14, 70], [-50, 16, 72]].map(([a, b, r], i) => [a + hash(seed + i) * 26 - 13, b + hash(seed + i + 40) * 20 - 10, r * (.9 + hash(seed + i + 80) * .2)]);
+    inks.forEach((ink, i) => c.forEach(([a, b, r]) => { if (r - i * step > 6) poly(d, ring(a, b, r - i * step, 15), ink); }));
+  }
+
+  function fish(d, wag, [SIDE, FIN, EDGE]) { // three cuts of the tail make it swim
+    const swing = ([x, y]) => [x, y + wag * Math.max(0, (-120 - x)) * .22];
+    const b = [[-210, 0], [-150, -70], [-60, -116], [50, -120], [150, -80], [212, -16], [224, 10], [196, 22], [222, 38], [160, 84], [50, 112], [-60, 100], [-150, 56]].map(swing);
+    const t = [[-180, 0], [-320, -130], [-296, -10], [-340, 118]].map(swing), f = [[-70, -96], [-20, -196], [20, -150], [70, -190], [90, -96]], u = [[-20, 92], [-60 - wag * 14, 180], [60, 100]];
+    for (const p of [t, f, u, b]) poly(d, p, EDGE, 16);
+    for (const p of [t, f, u]) poly(d, p, FIN); poly(d, b, SIDE);
+    for (let i = 0; i < 5; i++) for (let j = -2; j < 3; j++) { const X = -130 + i * 46 + (j % 2 ? 22 : 0), Y = j * 32; poly(d, [[X, Y - 15], [X + 22, Y], [X, Y + 15], [X + 11, Y]], FIN); }
+    poly(d, [[70, -112], [98, -50], [100, 30], [72, 104], [84, 104], [116, 30], [112, -52], [86, -116]], EDGE);
+    poly(d, ring(146, -22, 42, 16), EDGE); poly(d, ring(146, -22, 34, 16), '#dfe9f4'); poly(d, ring(152, -20, 14, 12), EDGE);
+  }
+
+  // ---- comedown land: drawn in greys, then put through a worn-out copier ----
+  function warehouse(k) {
+    const wpx = Math.round(TILE * k), kk = wpx / TILE, hpx = Math.round(TALL * k), c = canvas(wpx, hpx), d = c.getContext('2d', { alpha: false, willReadFrequently: true });
+    d.scale(kk, hpx / TALL);
+    const g = v => `rgb(${v},${v},${v})`, box = (x, y, w, h, v) => { d.fillStyle = g(v); d.fillRect(x, y, w, h); }, cut = (p, v, w) => poly(d, p, g(v), w), disc = (x, y, r, v, sy = 1) => cut(ring(x, y, r, 18).map(([a, b]) => [a, y + (b - y) * sy]), v);
+    const F = 618; // where the wall meets the floor
+    let q = d.createLinearGradient(0, 0, 0, F); q.addColorStop(0, g(0)); q.addColorStop(.3, g(14)); q.addColorStop(1, g(74)); d.fillStyle = q; d.fillRect(0, 0, TILE, F);
+    q = d.createLinearGradient(0, F, 0, TALL); q.addColorStop(0, g(104)); q.addColorStop(.35, g(92)); q.addColorStop(1, g(18)); d.fillStyle = q; d.fillRect(0, F, TILE, TALL - F);
+    for (const [y, h] of [[70, 84], [196, 58]]) { box(0, y, TILE, 11, 150); box(0, y + h, TILE, 10, 150); const p = TILE / (h > 70 ? 14 : 20); for (let x = 0; x < TILE; x += p) { cut([[x, y + h], [x + p / 2, y + 6], [x + p / 2 + 9, y + 6], [x + 9, y + h]], 140); cut([[x + p / 2, y + 6], [x + p, y + h], [x + p + 9, y + h], [x + p / 2 + 9, y + 6]], 140); } }
+    for (let i = 0; i < 9; i++) { // windows, half of them out
+      const x = 560 + i * 58; box(x, 310, 48, 62, i % 3 ? 170 : 215); if (i % 2) cut([[x, 310], [x + 22, 310], [x + 44, 372], [x + 10, 350]], 0); if (i === 4) box(x, 310, 48, 62, 0);
+    }
+    for (let y = F - 150; y < F; y += 30) box(0, y, TILE, 2.5, 34); // brick courses
+    for (let i = 0; i < 60; i++) box(hash(i) * TILE, F - 148 + Math.floor(hash(i + 99) * 5) * 30, 2.5, 30, 34);
+    box(1115, 420, 118, F - 420, 250); cut([[1115, 420], [1148, 440], [1148, F + 8], [1115, F]], 0); // the door nobody wants to open
+    cut([[1148, F], [1233, F], [1150, TALL], [820, TALL]], 190);
+    for (const [x, w] of [[0, 56], [480, 42], [940, 42]]) { box(x, 0, w, F + 14, 4); box(x + w * .7, 0, w * .2, F + 14, 120); cut([[x - 14, F], [x + w + 14, F], [x + w + 20, F + 30], [x - 20, F + 30]], 0); }
+    for (const [x, y, w, h] of [[128, 262, 190, 160], [118, 428, 214, 206]]) { // dead speakers
+      box(x - 8, y - 8, w + 16, h + 12, 130); box(x, y, w, h, 6); const X = x + w / 2, Y = y + h / 2, r = h * .39;
+      disc(X, Y, r, 165); disc(X, Y, r * .86, 4); disc(X, Y, r * .6, 92); disc(X, Y, r * .26, 0); cut([[X - r * .5, Y - r * .6], [X + r * .1, Y], [X - r * .1, Y + r * .14], [X + r * .4, Y + r * .7], [X - r * .3, Y + r * .2]], 0);
+    }
+    cut([[350, 634], [462, 634], [452, 560], [360, 560]], 0); cut([[368, 556], [444, 556], [444, 548], [368, 548]], 170); // a crate
+    for (const [x, t, v] of [[610, -.05, 225], [700, .06, 190], [1020, -.08, 220], [1290, .04, 200]]) { // old flyers, torn
+      d.save(); d.translate(x, 500); d.rotate(t); cut([[-34, -46], [34, -46], [34, 20], [18, 34], [8, 22], [-10, 46], [-34, 40]], v); disc(-12, -14, 14, 0); disc(16, -14, 14, 0); disc(-12, -14, 7, 240); disc(16, -14, 7, 240); cut([[-20, 8], [24, 8], [2, 20]], 0); d.restore();
+    }
+    for (const y of [F + 34, F + 96, F + 196, F + 320]) box(0, y, TILE, 3, 12);
+    for (const [x, y, w] of [[260, 760, 130], [780, 850, 170], [1060, 700, 90], [1330, 810, 90], [560, 940, 150]]) { disc(x, y, w, 2, .17); disc(x + 8, y + 3, w * .8, 60, .13); cut([[x - w * .4, y - 2], [x + w * .5, y - 8], [x + w * .2, y + 6]], 240); }
+    const cup = (x, y, t, s) => { d.save(); d.translate(x, y); d.rotate(t); d.scale(s, s); cut([[-16, -22], [16, -22], [11, 22], [-11, 22]], 0, 9); cut([[-16, -22], [16, -22], [11, 22], [-11, 22]], 235); cut([[-3, -22], [4, 0], [-5, 7], [1, 22], [-11, 22], [-13, -6]], 120); d.restore(); };
+    cup(420, 720, 1.45, 1); cup(700, 745, .1, .9); cup(905, 905, -1.2, 1.3); cup(1200, 740, 1.8, 1); cup(130, 880, 1.6, 1.2); cup(1010, 830, -1.6, 1);
+    disc(1300, 690, 42, 0); disc(1300, 688, 36, 120); for (let i = -2; i < 3; i++) { box(1266, 688 + i * 13, 68, 2.5, 0); box(1300 + i * 13, 654, 2.5, 68, 0); } cut([[1278, 668], [1290, 668], [1290, 678], [1278, 678]], 250); // the mirror ball came down too
+    for (let i = 0; i < 90; i++) { const x = hash(i + 300) * TILE, y = F + 20 + hash(i + 500) * hash(i + 700) * 340, s = 3 + hash(i + 900) * 7; cut([[x, y], [x + s * 2, y - s], [x + s * 3, y + s * .6]], i % 2 ? 235 : 0); }
+    // the copier: dots, streaks, worn patches
+    const im = d.getImageData(0, 0, wpx, hpx), a = im.data, P = 10, cs = new Float32Array(P); for (let i = 0; i < P; i++) cs[i] = Math.cos(i * TAU / P);
+    const streak = new Float32Array(wpx), worn = new Float32Array(64 * 64); for (let i = 0; i < wpx; i++) streak[i] = (hash(i >> 1) - .5) * .13 + (hash((i >> 1) + 9000) > .988 ? .5 : 0); for (let i = 0; i < 4096; i++) worn[i] = hash(i + 20000);
+    const hi = [200, 194, 180], lo = [22, 17, 24];
+    let seed = 7;
+    for (let y = 0, i = 0; y < hpx; y++) for (let x = 0; x < wpx; x++, i += 4) {
+      const v = a[i] / 255; seed = (Math.imul(seed, 1664525) + 1013904223) | 0; const r = (seed >>> 8) / 16777216;
+      let on = v > .96 ? 1 : v < .03 ? 0 : v + .5 * .5 * (cs[(x + y) % P] + cs[(x - y + 100000) % P]) * .98 + streak[x] > .5 ? 1 : 0;
+      const w = worn[((y >> 4) & 63) * 64 + ((x >> 4) & 63)];
+      if (on ? r > .97 - w * .07 : r > .995 - w * .006) on = 1 - on;
+      const c3 = on ? hi : lo; a[i] = c3[0]; a[i + 1] = c3[1]; a[i + 2] = c3[2];
+    }
+    d.putImageData(im, 0, 0); return c;
+  }
+
+  // One dirty shaft of light, in dots, for where the cat lands.
+  function shaft(k) {
+    const w = 620, h = 900, c = canvas(w * k, h * k), d = c.getContext('2d'); d.fillStyle = '#c8c2b4'; const s = 7.5;
+    for (let j = 0; j < h / s * 1.42; j++) for (let i = 0; i < w / s * .71; i++) {
+      const x = (i + (j % 2) / 2) * s * 1.414, y = j * s * .707, t = y / 800; let r = 0;
+      const mid = 430 - 120 * t, half = 36 + 150 * t; if (y < 800) r = Math.max(0, 1 - Math.abs(x - mid) / half) > 0 ? 1 + .9 * t : 0;
+      const e = Math.hypot((x - 310) / 290, (y - 800) / 66); if (e < 1) r = Math.max(r, e < .62 ? 3.7 : 2.9);
+      if (r > 0) { d.beginPath(); d.arc(x * k, y * k, r * k, 0, TAU); d.fill(); }
+    }
+    return c;
+  }
+
+  function create(k, S) { // k: screen dots per unit. S: page pixels per unit.
+    const quiet = [['#e8c400', '#fffaea', '#ffb9c6', '#fffaea', '#b5d0ee', '#fffaea'], ['#e8c400', '#fffaea', '#b5d0ee', '#fffaea', '#ffb9c6', '#fffaea']], loud = [INK, PAPER, PINK, PAPER, '#1f66d6', PAPER];
+    const turns = [-.72, -.6, -.46, -.6], dots = k / S, art = {
+      bank: [4, 5, 6].map(i => sprite(k, 480 * .8, 290 * .8, d => { d.scale(.8, .8); d.translate(0, 40); cloud(d, i * 23, i % 2 ? loud : [INK, PAPER, '#1f66d6', PAPER, PINK, PAPER], 14); })),
+      tabs: {}, tears: null,
+      pill: turns.map(t => sprite(k, 76, 76, d => capsule(d, 11, PINK, false, t))),
+      boost: turns.map((t, i) => sprite(k, 168, 168, d => capsule(d, 21, '#12a04a', true, t, .1 + (i % 2) * .22))),
+      high: turns.map(t => sprite(k, 112, 112, d => capsule(d, 17, PINK, false, t))), // pills while tripping
+      socket: [.92, 1.2].map(z => sprite(k, 66 * z, 66 * z, d => { d.scale(z, z); for (const [w, c, dash] of [[13, PAPER, []], [6.5, INK, [7, 7.45]]]) { d.lineWidth = w; d.strokeStyle = c; d.setLineDash(dash); d.beginPath(); d.arc(0, 0, 23, 0, TAU); d.stroke(); } })),
+      balls: {}, dots: null, copy: null, shaft: null,
+    };
+    // The slow part comes after the first picture is on screen.
+    const ready = () => { if (!art.copy) { art.copy = warehouse(k); art.shaft = shaft(k); const c = canvas(5 * k * 1.1, 5 * k * 1.1), d = c.getContext('2d'); d.fillStyle = PINK; d.fillRect(0, 0, c.width, c.height); d.fillStyle = '#ffc3d9'; d.beginPath(); d.arc(c.width / 2, c.height / 2, c.width * .2, 0, TAU); d.fill(); art.dots = c; } };
+
+    // The skies and edges are long pictures that join up end to end, laid on whole screen dots so a phone can copy them straight across.
+    const wide = Math.round(TILE * k), strip = (up, down, f) => { const c = canvas(wide, (up + down) * k), d = c.getContext('2d'); d.scale(wide / TILE, k); d.translate(0, up); f(d); c.up = up; return c; };
+    const line = (d, step, cut, colour, w, fill, deep) => { const pts = []; for (let i = -1; i * step <= TILE + step; i++) pts.push(...cut(i * step, ((i % (TILE / step)) + TILE / step) % (TILE / step))); d.beginPath(); d.moveTo(-200, deep + 30); d.lineTo(-200, pts[0][1]); pts.forEach(p => d.lineTo(p[0], p[1])); d.lineTo(TILE + 200, deep + 30); d.closePath(); d.lineJoin = 'bevel'; d.strokeStyle = colour; d.lineWidth = w; d.stroke(); d.fillStyle = fill; d.fill(); };
+    const torn = strip(30, 40, d => line(d, 100, (x, i) => [0, .22, .46, .73].map((f, j) => [x + f * 100, -4 + (hash(i * 4 + j) * 2 - 1) * 15]), PAPER, 15, INK, 40)); // torn black paper
+    const foam = V => strip(30, 26, d => line(d, 140, (x, i) => [0, .14, .32, .5, .68, .86].map((f, j) => [x + (f + (j ? 0 : hash(i) * .1 - .05)) * 140, [-1, .3, 1, 1.1, .9, .1][j] * (j ? 15 : 9 + hash(i + 50) * 15) + hash(i * 6 + j) * 5]), PAPER, 9, V.sky[0].flat, 26));
+    const waves = V => strip(30, 26, d => line(d, 140, (x, i) => [[0, 1], [.3, .2], [.62, -1], [.78, -.9], [.7, -.1], [.86, .8]].map(([f, h]) => [x + f * 140, h * (h < 0 ? 8 + hash(i + 70) * 15 : 15)]), V.shore, 7, V.sky[1].flat, 26));
+    // Bands whose thickness breathes: each sky has two pictures, and the hidden one is redrawn a slice at a time.
+    const WAVES = [{ gap: 800 / 12, size: 25, pace: .3 }, { gap: 800 / 18, size: 9, pace: .4 }], ROWS = 1;
+    const rowsIn = o => Math.round(800 / o.gap) + (o.n ? 0 : 1);
+    function rows(o, from, to) {
+      const d = o.next.getContext('2d', { alpha: false }), q = TAU / TILE, step = 28, y0 = from * o.gap; d.setTransform(wide / TILE, 0, 0, k, 0, 0);
+      if (from <= -1) { d.fillStyle = o.ink.flat; d.fillRect(0, 0, TILE, 810); }
+      d.fillStyle = o.ink.wave; d.beginPath();
+      const at = (row, x, ph) => row * o.gap + 12 + o.size * (Math.sin(x * q * 2 + row * .34 + o.t + ph) + .55 * Math.sin(x * q * 5 - row * .31 - o.t * .7 + ph * 1.8));
+      for (let row = Math.max(1, from); row < to; row++) { // no band is ever cut flat where two skies meet
+        for (let x = 0; x <= TILE; x += step) { const y = at(row, x, 0) - o.gap * .24; if (x) d.lineTo(x, y); else d.moveTo(x, y); }
+        for (let x = TILE; x >= 0; x -= step) d.lineTo(x, at(row, x, .42) + o.gap * .24);
+        d.closePath();
+      }
+      d.fill();
+    }
+    // A venue is cut piece by piece. What is asked for now is made at once; the next stage's is made one piece at a time while you fly (`prepare`).
+    const venues = {};
+    function venue(name) {
+      if (venues[name]) return venues[name];
+      const V = root.Venues[name], t = venues[name] = { V, clouds: [], fish: [[], []], skies: [], edges: [], sun: null, todo: [] }, z = .62;
+      WAVES.forEach((w, n) => t.todo.push(() => { const o = t.skies[n] = { ...w, n, ink: V.sky[n], now: null, next: canvas(wide, 800 * k), row: -2, t: 0 }; rows(o, -1, rowsIn(o)); o.now = o.next; o.next = null; o.row = -1; }));
+      t.todo.push(() => { t.edges[1] = foam(V); }, () => { t.edges[2] = waves(V); });
+      for (let i = 0; i < 3; i++) t.todo.push(() => { t.clouds[i] = V.thing ? sprite(k, 280, 380, d => { const q = [1, .72, .86][i]; d.scale(q, q); V.thing((p, c) => poly(d, p, c)); }) : sprite(k, 480 * z, 290 * z, d => { d.scale(z, z); d.translate(0, 40); cloud(d, (i + 1) * 17, quiet[(i + 1) % 2], 15); }); });
+      [1, .42].forEach((z, a) => [-1, 0, 1].forEach((w, b) => t.todo.push(() => { t.fish[a][b] = sprite(k, 600 * z, 400 * z, d => { d.scale(z, z); d.translate(55, 10); fish(d, w, V.fish); }); })));
+      return t;
+    }
+    const whole = name => { const t = venue(name); while (t.todo.length) t.todo.shift()(); return t; };
+    const prepare = (name, W, H) => { const t = venue(name); if (t.todo.length) t.todo.shift()(); else if (!t.sun) t.sun = sunny(W, H, t.V); };
+    const keepOnly = names => { for (const n in venues) if (!names.includes(n)) delete venues[n]; };
+    function breathe(o, clock) {
+      if (!o.next) { o.next = canvas(wide, 800 * k); return; }
+      const last = rowsIn(o); if (o.row < 0) o.t = clock * o.pace;
+      rows(o, o.row, o.row + ROWS); o.row += ROWS;
+      if (o.row >= last) { [o.now, o.next] = [o.next, o.now]; o.row = -1; }
+    }
+
+    // v: { d, sx, sy, W, H, l, r, t, b (what can be seen, in page pixels), ox, cx: camera along the whole flight, clock }
+    const snap = a => Math.round(a * dots) / dots;
+    const put = (v, s, x, y) => v.d.drawImage(s, snap(x - s.uw * S / 2), snap(y - s.uh * S / 2), s.width / dots, s.height / dots);
+    // Lay a long picture across the screen: its row y0 goes at page pixel y; only what lies between a and b is copied.
+    function lay(v, c, slow, y, a, b) {
+      y = snap(y); const top = Math.max(0, Math.round((Math.max(a, v.t) - y) * dots)), end = Math.min(c.height, Math.round((Math.min(b, v.b) - y) * dots) + 1); if (end <= top) return;
+      const w = c.width / dots, home = v.ox - v.cx * slow * S;
+      for (let x = snap(home + Math.floor((v.l - home) / w) * w); x < v.r; x += w) { // copy just the part on screen
+        const from = Math.max(0, Math.floor((v.l - x) * dots)), to = Math.min(c.width, Math.ceil((v.r - x) * dots)); if (to > from) v.d.drawImage(c, from, top, to - from, end - top, x + from / dots, y + top / dots, (to - from) / dots, (end - top) / dots);
+      }
+    }
+
+    function sunny(W, H, V) { // the top: bare paper, and a sun too big to see all of
+      const c = canvas(W * dots, H * 1.75 * dots), d = c.getContext('2d', { alpha: false }), X = W * .72, Y = H * .875; d.scale(dots, dots);
+      d.fillStyle = V.sky[2].flat; d.fillRect(0, 0, W, H * 2); d.fillStyle = V.sky[2].wave; d.beginPath();
+      for (let i = 0; i < 18; i++) { const q = i * TAU / 18 + .1, w = TAU / 72, R = W + H * 2; d.moveTo(X, Y); d.lineTo(X + R * Math.cos(q - w), Y + R * Math.sin(q - w)); d.lineTo(X + R * Math.cos(q + w), Y + R * Math.sin(q + w)); d.closePath(); }
+      d.fill();
+      [[170, V.sun], [146, PAPER], [122, V.sun], [70, PAPER], [44, V.sun]].forEach(([r, p]) => poly(d, ring(X, Y, r * S, 22), p));
+      c.W = W; c.H = H; return c;
+    }
+
+    let turn = 0;
+    function sky(v, bottom, LEVEL, name) { // bottom: page pixel where comedown land begins
+      const t = whole(name), { skies, edges } = t, SKY = t.V.sky, d = v.d, sea = v.sy(LEVEL), top = v.sy(LEVEL * 2), end = Math.min(v.b, bottom + 12 * S), live = [];
+      if (top > v.t - 20) {
+        if (!t.sun || t.sun.W !== v.W || t.sun.H !== v.H) t.sun = sunny(v.W, v.H, t.V);
+        const Y = snap(v.H * (.22 + .33 * Math.tanh((top / v.H - 1) * .8)) - v.H * .875), h = Math.min(end, top + 20 * S) - v.t;
+        if (h > 0) { const y0 = Math.max(0, Math.round((v.t - Y) * dots)), hh = Math.min(t.sun.height - y0, Math.ceil(h * dots)); d.drawImage(t.sun, 0, y0, t.sun.width, hh, 0, Y + y0 / dots, v.W, hh / dots); }
+      }
+      if (sea > v.t - 20 && top < v.b + 20) {
+        live.push(skies[1]); d.fillStyle = SKY[1].flat; d.fillRect(v.l, sea - 3, v.r - v.l, 24 * S); lay(v, skies[1].now, .35, top, top + 20 * S, Math.min(end, sea + 20 * S)); lay(v, edges[2], 1, top - 30 * S, v.t, end);
+        const gap = 620, slow = .45;
+        for (let i = Math.floor((v.cx * slow + (v.l - v.ox) / S) / gap) - 1; ; i++) {
+          const px = (i * gap - v.cx * slow) * S + v.ox; if (px > v.r + 200) break;
+          const big = ((i % 3) + 3) % 3 === 0, set = t.fish[big ? 0 : 1], y = v.sy(LEVEL * (big ? 1.5 : 1.24 + hash(i) * .5)) + Math.sin(v.clock * .5 + i) * 5;
+          if (px > v.l - set[0].uw * S / 2 && y > v.t - set[0].uh * S && y < v.b + set[0].uh * S) put(v, set[[0, 1, 2, 1][Math.floor(v.clock * (big ? 2.6 : 5) + i) & 3]], px, y);
+        }
+      }
+      if (bottom > v.t && sea < v.b + 20) {
+        live.push(skies[0]); lay(v, skies[0].now, .35, sea, sea + 20 * S, end); lay(v, edges[1], 1, sea - 30 * S, v.t, end);
+        const gap = 400, slow = .6;
+        for (let i = Math.floor((v.cx * slow + (v.l - v.ox) / S) / gap) - 1; ; i++) {
+          const px = (i * gap - v.cx * slow) * S + v.ox; if (px > v.r + 120) break;
+          put(v, t.clouds[((i % 3) + 3) % 3], px, v.sy(200 + [90, 420, 250, 500, 20][((i * 7 % 5) + 5) % 5]));
+        }
+      }
+      if (live.length && v.main) breathe(live[turn++ % live.length], v.clock);
+    }
+
+    // The jump. Here the bright paper is torn right away, from top to bottom, and there is nothing but the dark behind it.
+    const tears = () => art.tears || (art.tears = [-1, 1].map(side => sprite(k, 90, 700, d => { // a torn white edge; side -1 is the near one, 1 the far one
+      const p = []; for (let i = 0; i <= 20; i++) p.push([side * (-4 - hash((i % 20) + 400 + side) * 26), -350 + i * 35]); const q = [...p, [side * 45, 350], [side * 45, -350]];
+      poly(d, q.map(([x, y], i) => [i > 20 ? side * 14 : x, y]), PAPER); })));
+    function tear(v, x, side) { const t = tears()[side < 0 ? 0 : 1], h = 700 * S, y0 = v.sy(0); for (let y = y0 - Math.ceil((y0 - v.t) / h + 1) * h; y < v.b + h; y += h) v.d.drawImage(t, snap(x - 45 * S), snap(y) - 1, t.width / dots, t.height / dots + 2); }
+    // dotted hops from edge to edge, one on each level
+    function across(v) {
+      const d = v.d, [x0, x1] = v.hole; d.fillStyle = '#85778f'; d.beginPath();
+      for (let j = 0; j < 3; j++) for (let x = x0 + 130; x < x1 - 60; x += 110) { const X = v.sx(x), u = (x - x0) / (x1 - x0), Y = v.sy(470 + j * 800 + 190 * Math.sin(u * Math.PI)); if (X < v.l - 9 || X > v.r + 9 || Y < v.t - 9 || Y > v.b + 9) continue; d.moveTo(X + 11 * S, Y); d.arc(X, Y, 11 * S, 0, TAU); }
+      d.fill();
+    }
+
+    // Comedown land, from `line` (page pixel) down. bank: draw the last bright clouds along the edge.
+    function below(v, line, bank, hole) {
+      const d = v.d; if (line > v.b + 110 * S && !hole) return;
+      if (bank) { const gap = 330; for (let i = Math.floor((v.cx + (v.l - v.ox) / S) / gap) - 1; ; i++) { const px = (i * gap + hash(i) * 90 - v.cx) * S + v.ox; if (px > v.r + 200 * S) break; put(v, art.bank[((i % 3) + 3) % 3], px, line - (6 + hash(i + 7) * 22) * S); } }
+      const y = v.sy(HEAD), a = Math.max(v.t, hole ? y : line + 34 * S), e = y + TALL * S;
+      if (!art.copy || a < y) { d.fillStyle = hole ? HOLE : INK; d.fillRect(v.l, a, v.r - v.l, (art.copy ? y : v.b) - a + 1); }
+      if (art.copy) { lay(v, art.copy, 1, y, a, v.b); if (e < v.b) { d.fillStyle = INK; d.fillRect(v.l, e - 1, v.r - v.l, v.b - e + 2); } }
+      if (!hole || bank) lay(v, torn, 1, line - 30 * S, v.t, v.b);
+    }
+    const light = (v, x, floor) => { if (art.shaft) v.d.drawImage(art.shaft, x - 310 * S, floor - 800 * S, 620 * S, 900 * S); };
+    function pill(v, x, y, big, seed, high, tab) { if (tab) return tablet(v, x, y, high ? 33 : 27, tab, Math.floor(v.clock * 3 + seed) & 3); put(v, (big ? art.boost : high ? art.high : art.pill)[Math.floor(v.clock * (big ? 3.5 : 4) + seed) & 3], x, y); }
+    function tablet(v, x, y, r, shape, turn) { const name = shape + r + turn; put(v, art.tabs[name] || (art.tabs[name] = sprite(k, r * 3.6, r * 3.6, d => root.Tablet(d, poly, r, shape, [-.22, -.05, .14, -.05][turn]))), x, y); }
+    // A bigger ring of wedges for a landed loop: `k` sets how far it flies.
+    function burstBig(v, x, y, t, k) {
+      if (t >= 1) return; const p = new Path2D(), n = 10 + Math.round(k * 2), r0 = (90 + 190 * k * t) * S, r1 = r0 + (50 + 45 * k) * (1 - t) * S, w = (10 + 3 * k) * (1 - t) * S;
+      for (let i = 0; i < n; i++) { const q = i * TAU / n + .2, c = Math.cos(q), s = Math.sin(q); path([[x + c * r0 - s * w, y + s * r0 + c * w], [x + c * r1, y + s * r1], [x + c * r0 + s * w, y + s * r0 - c * w]], p); }
+      v.d.lineJoin = 'bevel'; v.d.strokeStyle = PAPER; v.d.lineWidth = 10 * S; v.d.stroke(p); v.d.fillStyle = k > 1.5 ? HOT : INK; v.d.fill(p);
+    }
+    // Cut wedges flying off something eaten.
+    function burst(v, x, y, t, big, most = 1) {
+      const d = v.d, n = big ? 12 : 8; if (most > 1) { const q = t / most; burstBig(v, x, y, q, most); return; }
+      const r0 = (big ? 46 + 90 * t : 20 + 36 * t) * S, r1 = r0 + (big ? 60 : 26) * (1 - t) * S, w = (big ? 9 : 5) * (1 - t * .6) * S, p = new Path2D();
+      for (let i = 0; i < n; i++) { const q = i * TAU / n + .3, c = Math.cos(q), s = Math.sin(q); path([[x + c * r0 - s * w, y + s * r0 + c * w], [x + c * r1, y + s * r1], [x + c * r0 + s * w, y + s * r0 - c * w]], p); }
+      d.lineJoin = 'bevel'; d.strokeStyle = PAPER; d.lineWidth = 7 * S; d.stroke(p); d.fillStyle = INK; d.fill(p);
+    }
+    // A ball of this size (1 is full), rolled this far. Each size and turn is cut once, the first time it is needed: stretching a picture every frame is slow.
+    const SIZES = [.35, .5, .65, .8, .92, 1.05, 1.2, 1.35, 1.55, 1.8, 2.1];
+    function roll(v, x, y, size, turn) {
+      let z = SIZES[0]; for (const q of SIZES) if (Math.abs(q - size) < Math.abs(z - size)) z = q;
+      const i = ((Math.floor(turn / TAU * 24) % 6) + 6) % 6, name = z + '/' + i;
+      put(v, art.balls[name] || (art.balls[name] = sprite(k, 84 * z, 84 * z, d => { d.scale(z, z); ball(d, 29, i * TAU / 24); })), x, y);
+    }
+    // An empty place for a ball; `part` of it is how near the next one is. Ready-made in two sizes: dashes are slow to draw.
+    function socket(v, x, y, part, size) {
+      const k = size > 1.05 ? 1.2 : .92; put(v, art.socket[k > 1 ? 1 : 0], x, y);
+      if (part > .05) { v.d.fillStyle = HOT; v.d.beginPath(); ring(x, y, 22 * k * S * part, 14).forEach(p => v.d.lineTo(p[0], p[1])); v.d.fill(); }
+    }
+    // How far round this loop is: a fat line that closes behind the nose.
+    function round(v, x, y, r, nose, part, all) {
+      const d = v.d, from = nose - part * all; d.lineCap = 'butt';
+      for (const [w, c] of [[19, PAPER], [11, INK]]) { d.lineWidth = w * S; d.strokeStyle = c; d.beginPath(); d.arc(x, y, r, -from, -nose, true); d.stroke(); }
+      const q = a => [x + Math.cos(a) * r, y - Math.sin(a) * r], t = nose + .22, p = [[x + Math.cos(nose) * (r - 19 * S), y - Math.sin(nose) * (r - 19 * S)], q(t), [x + Math.cos(nose) * (r + 19 * S), y - Math.sin(nose) * (r + 19 * S)]];
+      poly(d, p, PAPER, 9 * S); poly(d, p, INK);
+    }
+    // While tripping the sky opens in slow wobbling rings round the cat. Close tones, slow growth: nothing flashes.
+    function rings(v, x, y, clock, tones, open) {
+      const d = v.d, far = 1150 * S * open, n = 3;
+      for (let i = 0; i < n; i++) {
+        const t = (i / n + clock * .11) % 1, r = (40 * S + far * t), w = far * .28 / n * Math.min(1, t * 3.5); if (w < 1) continue;
+        d.fillStyle = tones[i % 2]; d.beginPath();
+        for (const [q, s] of [[r + w, 1], [r, -1]]) { for (let j = 0; j <= 28; j++) { const a = s * j * TAU / 28, R = q * (1 + .07 * Math.sin(a * 7 + clock * .7 + t * 5)); if (j) d.lineTo(x + R * Math.cos(a), y + R * Math.sin(a)); else d.moveTo(x + R * Math.cos(a), y + R * Math.sin(a)); } d.closePath(); }
+        d.fill();
+      }
+    }
+    // Long cut rays round the cat, turning slowly.
+    function rays(v, x, y, clock, size) {
+      const p = new Path2D(), edge = new Path2D(), n = 12; for (let i = 0; i < n; i++) { const q = i * TAU / n + clock * .35, c = Math.cos(q), s = Math.sin(q), a = 146 * S * (.55 + .45 * size), b = a + (i % 2 ? 62 : 96) * S * size * (1 + .16 * Math.sin(clock * 2.4 + i * 1.3)), w = 11 * S;
+        for (const [q2, e] of [[p, 0], [edge, 4 * S]]) path([[x + c * (a - e) - s * (w + e), y + s * (a - e) + c * (w + e)], [x + c * (b + e * 5), y + s * (b + e * 5)], [x + c * (a - e) + s * (w + e), y + s * (a - e) - c * (w + e)]], q2); }
+      v.d.fillStyle = INK; v.d.fill(edge); v.d.fillStyle = PAPER; v.d.fill(p);
+    }
+    return { art, whole, across, HOLE, prepare, keepOnly, tear, tablet, ready, sky, below, light, pill, burst, roll, socket, round, rings, rays };
+  }
+  root.World = { create, hash };
+})(this);
+</script>
+<script>
+// The rave flyer look: puts its cat (cat.js) and world (world.js) in their places, and draws the words. play.js tells it where things are.
+'use strict';
+window.Look = q => {
+  const Cat = window.Cat, { INK, PINK, PAPER, HOT } = Cat, { STAGES, SCORE } = window.Stages, skyOf = i => STAGES[i % STAGES.length].sky, coloursOf = i => window.Venues[skyOf(i)].sky;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), scraps = [];
+  let puss = Cat.create(), world = null;
+  let d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, sumOpen, SUM_WAIT;
+  const see = () => ({ d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, sumOpen, SUM_WAIT } = q);
+  function move(dt) {
+    see(); dt = Math.min(dt, .034); moveBalls(dt);
+    for (const p of scraps) { p.t += dt; p.x += p.vx * dt; p.y = Math.max(p.y + p.vy * dt, N.GROUND - Cat.FLOOR - p.deep); p.vy = Math.max(p.vy - 900 * dt, -130); if (p.y <= N.GROUND - Cat.FLOOR - p.deep) p.vx = 0; }
+  }
+  function land(c) { // a smack: torn paper flies up
+    puss.s.flip = flip;
+    const r = F.random(seed);
+    for (let i = 0; i < 40; i++) scraps.push({ x: c.x + (r() - .5) * 150, y: N.GROUND - 20, vx: (r() - .5) * 420, vy: 120 + r() * 420, size: 4 + r() * 12, deep: r() * 46 - 6, spin: r() * 6, ink: i % 3 ? '#d6d0c0' : INK, t: 0 });
+  }
+
+  // ---- the three balls: they hang above the cat while you count, circle it while it trips, and fall when lost ----
+  const balls = [], dropped = [], echoes = [], ECHO = [HOT, '#ffd21c', '#ff9ec8', '#2fb6a8'], REST = [[-92, 150], [0, 182], [92, 150]];
+  let wait = 0, tone = 1, show = 0, swell = 0, blast = null, open = 0, echoAt = 0, echoN = 0, greenish = 0, px = 0, py = 0, title = 9;
+  const drop = (b, kick) => dropped.push({ x: px + b.x, y: py + b.y, vx: cam.vx * .8 + kick, vy: 260, size: b.size, turn: b.turn, t: 0 });
+  // What scores shows as a number: small where it happened, or big across the top. `big`: { words, points, t }; `nums`: { text, x, y, size, t }.
+  const nums = []; let made = 'Made it!', big = null, named = 9, stand = 0, peel = 9, peelInk = PINK;
+  let had = 0; const need = n => N.LOOPS - n + (N.LOOPS - n > 1 ? ' loops' : ' loop');
+  const shout = (words, points) => { big = { words, points, t: 0 }; blast = { t: 0, k: 3.4 }; swell = Math.max(swell, .25); };
+  const num = (text, x, y, size) => { nums.push({ text, x, y, size, t: 0 }); if (nums.length > 5) nums.shift(); };
+  function scored(game) {
+    const c = game.cat;
+    for (const e of game.scored) {
+      const text = '+' + e.points;
+      if (e.what === 'tablet') num(text, e.x, e.y + 46, 19);
+      else if (e.what === 'green') num(text, e.x, e.y + 60, 24);
+      else if (e.what === 'loop') { if (e.big || e.points >= 800) shout(e.big ? 'Big loop' : e.row + ' loops', text); else num(text, c.x + 60, c.y + 120, 24 + 5 * Math.min(4, e.row)); }
+      else if (e.what === 'streak') num(e.streak + ' in a row ' + text, c.x + 40, c.y + 130, 26);
+      else if (e.what === 'trip') { nums.pop(); num('+' + game.scored.reduce((a, q) => a + q.points, 0), c.x, c.y + 150, 38); } // the third loop and the trip, in one number
+      else if (e.what === 'long trip') { if (!game.crossed) { if (e.seconds > 11) shout('Long trip', text); else num(text, c.x, c.y + 130, 34); } }
+      else if (e.what === 'jump') { made = e.low ? 'Only just!' : e.loops ? 'Show-off!' : 'Made it!'; shout(made, text); };
+    }
+  }
+  function news(list, game) {
+    see(); scored(game); if (list.includes('gap')) had = game.loops;
+    for (const n of list) {
+      if (n === 'loop') {
+        const i = balls.length, [x, y] = REST[Math.min(i, 2)]; balls.push({ x: x * .3, y: y * .3, vx: x * 9, vy: y * 9, size: .2, turn: 0 });
+        blast = { t: 0, k: [1.1, 1.9, 3.2][Math.min(i, 2)] }; puss.s.cheer = i ? .6 : .38; puss.s.cheers = i + 1; swell = .1 + .1 * i;
+      } else if (n === 'lost') { balls.forEach((b, i) => drop(b, i * 90 - 60)); balls.length = 0; puss.s.sad = .8; }
+      else if (n === 'shown') { balls.forEach((b, i) => drop(b, i * 90 - 60)); balls.length = 0; }
+      else if (n === 'throw') { tone = game.trip.level; blast = { t: 0, k: 4.6 }; title = 0; swell = .3; }
+      else if (n === 'ball' && balls.length) { drop(balls.pop(), 0); blast = { t: 0, k: 1.2 }; }
+      else if (n === 'end') { puss.s.after = .9; while (balls.length) drop(balls.pop(), 0); }
+    }
+  }
+  function moveBalls(dt) {
+    const T = mode === 'fly' ? g.trip : null, c = g.cat, dx = c.x - px, dy = c.y - py; px = c.x; py = c.y;
+    title += dt; named += dt; peel += dt; if (big && (big.t += dt) > 2) big = null; for (const n of nums) { n.t += dt; n.y += 70 * dt; } while (nums.length && nums[0].t > 1.1) nums.shift();
+    stand += ((mode === 'fly' && g.runup && g.rules.power && !T ? 1 : 0) - stand) * (1 - Math.exp(-dt * 8));
+    if (mode === 'fly' && g.cat.x > 900) { if ((wait += dt) > .25) { wait = 0; world.prepare(skyOf(g.stage + 1), W, H); } }
+    swell *= Math.exp(-dt * 4); if (blast && (blast.t += dt * 1.7) >= 1) blast = null;
+    open += ((T && T.part !== 'wind' ? Math.min(1, T.left / 2.4) : 0) - open) * (1 - Math.exp(-dt * 3)); if (!T && open < .02) open = 0;
+    greenish = mode === 'fly' && g.pull > 0 ? 1 : 0;
+    show += ((mode !== 'over' && (balls.length || stand > .3 || (g.spin > .22 && !T)) ? 1 : mode === 'fly' && !T ? .62 : 0) - show) * (1 - Math.exp(-dt * 12));
+    balls.forEach((b, i) => {
+      let [x, y] = REST[i], size = 1.05, k = 170;
+      if (T) {
+        const q = clock * 2.3 + i * Math.PI * 2 / 3, out = T.part === 'wind' ? 34 : 176; x = Math.cos(q) * out; y = Math.sin(q) * out; size = T.part === 'wind' ? .9 : 1.35; k = 260;
+        if (T.left < N.TRIP_WARN && i === T.balls - 1) size = 1.35 + .75 * (1 - T.left / N.TRIP_WARN * N.LOOPS + i); // near the end: the next to go swells up, then pops
+      } else if (mode === 'fly') { const u = 1 - g.grace; y -= 34 * u * u; x += Math.sin(clock * 16 + i * 2) * 9 * u; size = 1.05 - .3 * u; } // the longer the thumb is up, the more they wobble and sink
+      b.vx += ((x - b.x) * k - b.vx * 17) * dt; b.vy += ((y - b.y) * k - b.vy * 17) * dt;
+      if (Math.hypot(dx, dy) < 200) { b.x -= dx * .1; b.y -= dy * .1; }
+      b.x += b.vx * dt; b.y += b.vy * dt; b.size += (size - b.size) * (1 - Math.exp(-dt * 9)); b.turn += dt * (T ? 5 : 1.6);
+    });
+    for (const b of dropped) { b.t += dt; b.vy -= 1000 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.turn += dt * 7; b.size *= Math.exp(-dt * .5); }
+    while (dropped.length && dropped[0].t > 2) dropped.shift();
+    echoAt += dt; if (T && T.part !== 'wind') { if (echoAt > .1 && puss.s.art) { echoAt = 0; const old = echoes.length > 2 ? echoes.pop().pic : null; echoes.unshift({ x: c.x, y: c.y, pic: Cat.echo(puss.s, old, S * 1.16, dots, nose, ECHO[echoN++ % 4]) }); } } else if (echoAt > .07) { echoAt = 0; echoes.pop(); }
+  }
+
+  // ---- pictures: the cat is in cat.js, everything else in world.js; here they are put in their places. These words say where things are ----
+  const jerk = (t, n) => Math.ceil(clamp(t, 0, 1) * n) / n; // move in cut-paper jumps
+
+  function draw(x, y, v) {
+    if (mode === 'sum') return summary();
+    const over = mode === 'over', cx = sx(x), cy = sy(y), deep = y < 0;
+    // Landing: the bright sky is torn away upwards, and the view closes in on the cat.
+    const closer = over ? jerk((ended - .1) / .42, 5) : 0, ease = closer * (2 - closer), z = 1 + ease * 1.05, tear = over ? jerk((ended - .04) / .4, 6) : 0;
+    const shake = over && ended < .2 ? [9, -7, 4][Math.floor(ended / .07)] || 0 : 0;
+    const tx = cx + (W * .52 - cx) * ease, ty = cy + (H * .6 - cy) * ease + shake;
+    const view = { d, sx, sy, W, H, ox: W * .27, cx: cam.x + shift, clock, l: cx - tx / z, r: cx + (W - tx) / z, t: cy - ty / z, b: cy + (H - ty) / z };
+    d.save(); d.translate(tx, ty); d.scale(z, z); d.translate(-cx, -cy);
+    // The sheets of bright paper on screen: this stage, the hole of the jump, the next stage.
+    const A = sx(g.edge), B = sx(g.end), sheets = [];
+    if (A > view.l) sheets.push({ l: view.l, r: Math.min(A, view.r), at: g.stage });
+    if (A < view.r && B > view.l) sheets.push({ l: Math.max(A, view.l), r: Math.min(B, view.r), at: -1 });
+    if (B < view.r) sheets.push({ l: Math.max(B, view.l), r: view.r, at: g.stage + 1 });
+    const each = f => { for (const s of sheets) { if (sheets.length > 1) { d.save(); d.beginPath(); d.rect(s.l, view.t, s.r - s.l, view.b - view.t); d.clip(); } f(Object.assign({}, view, { l: s.l, r: s.r, main: s === sheets[0], hole: [g.edge, g.end] }), s.at); if (sheets.length > 1) d.restore(); } };
+    const line = sy(0) + (view.t - 40 - sy(0)) * tear * tear, floor = sy(N.GROUND - Cat.FLOOR);
+    if (line > view.t - 30) each((v, at) => { if (at >= 0) world.sky(v, line, N.LEVEL, skyOf(at)); else { d.fillStyle = world.HOLE; d.fillRect(v.l, v.t, v.r - v.l, v.b - v.t); world.across(v); } });
+    const T = mode === 'fly' ? g.trip : null;
+    if (open > .03) each((v, at) => world.rings(v, cx, cy, clock, at < 0 ? ['#3a2a4a', '#4d3a66'] : window.Venues[skyOf(at)].tones[tone], open));
+    if (!over && mode !== 'ready') streamer(v);
+    for (let i = echoes.length - 1; i >= 0; i--) { const e = echoes[i], w = e.pic.wide, X = Math.round((sx(e.x) + e.pic.ox - w / 2) * dots) / dots, Y = Math.round((sy(e.y) + e.pic.oy - w / 2) * dots) / dots; d.drawImage(e.pic, X, Y, w, w); }
+    each((v, at) => world.below(v, line, tear < .5 && (at >= 0 || g.rules.base), at < 0));
+    for (const [X, side] of [[A, -1], [B, 1]]) if (X > view.l - 50 && X < view.r + 50) { d.save(); d.beginPath(); d.rect(view.l, view.t, view.r - view.l, Math.max(0, line + 24 * S - view.t)); d.clip(); world.tear(view, X, side); d.restore(); }
+    if (over && ended > .36) world.light(view, cx, floor + 6 * S);
+    if (deep) { // its shadow waits on the floor
+      const k = clamp(1 - (y - N.GROUND) / 420, 0, 1); d.fillStyle = INK; d.beginPath();
+      Cat.ring(cx + 8 * S, floor + 4 * S, 1, 14).forEach(([a, b]) => d.lineTo(cx + (a - cx - 8 * S) * 115 * k * S - (over ? 18 * puss.s.flip : 30) * S, floor + 2 * S + (b - floor - 4 * S) * 13 * k * S)); d.fill();
+    }
+    if (mode !== 'ready') for (const p of g.pills) {
+      const px = sx(p.x), py = sy(p.y + (T ? 15 * Math.sin(clock * 3.2 + p.x * .011) * open : 0)); // while tripping the pills dance
+      if (px > view.l - 50 && px < view.r + 50 && py > view.t - 50 && py < Math.min(view.b + 50, line + 20)) world.pill(view, px, py, p.big, Math.floor(p.x / 50), !!T && T.part !== 'wind', p.tab);
+    }
+    for (const p of pops) { world.burst(view, sx(p.x), sy(p.y), jerk(p.t, 5), p.big || p.streak > 4 || !!T); if (p.big) world.burst(view, cx, cy, jerk(p.t * .8, 6) * 2.6, true); } // a streak's pops grow; a green one is huge
+    if (blast) world.burst(view, cx, cy, jerk(blast.t, 8) * blast.k, true, blast.k);
+    if (open > .05) world.rays(view, cx, cy, clock, open);
+    if (levelPop > 0) world.burst(view, cx, cy, jerk(1 - levelPop, 7) * 2.2, true); // a new level: one ring of cuts
+    for (const p of scraps) { const q = Math.floor(p.t * 12) * .7 * (p.vx ? 1 : 0) + p.spin, r = p.size * S, X = sx(p.x), Y = sy(p.y); d.fillStyle = p.ink; d.beginPath(); d.moveTo(X + r * Math.cos(q), Y + r * Math.sin(q)); d.lineTo(X + r * Math.cos(q + 2.2), Y + r * Math.sin(q + 2.2) * .7); d.lineTo(X + r * Math.cos(q + 4), Y + r * Math.sin(q + 4)); d.fill(); }
+    if (over && ended < .3) world.burst(view, cx, floor - 10 * S, jerk(ended / .3, 4), true); // smack
+    const worn = mode === 'fly' ? 1 - F.wings(g.cat.held) : 0;
+    let fur = null;
+    if (over && ended > .5 && world.art.dots) { fur = d.createPattern(world.art.dots, 'repeat'); fur.setTransform(new DOMMatrix().scale(1 / (S * dots) * .8)); } // the last of the pink ink, printed thin
+    if (show > .05 && !T && !over) { // the count: this loop closing round the cat, and a place for each ball above it
+      if (g.spin > .1 && show > .7) world.round(view, cx, cy, 104 * S, nose, Math.min(1, g.spin), N.LOOP);
+      for (let i = balls.length; i < N.LOOPS; i++) world.socket(view, cx + REST[i][0] * S * show, cy - (REST[i][1] + 14 * stand * Math.sin(clock * 5 - i)) * S * (.25 + .75 * show), i === balls.length ? g.spin : 0, .5 + .7 * show);
+    }
+    const size = S * (1 + swell + .28 * open + Math.min(10, g.streak || 0) * .012), roll = T && T.part === 'wind' ? T.age / N.TRIP_WIND * Math.PI * 4 : 0;
+    puss.draw(d, cx + (Math.floor(clock * 12) % 2 ? 1 : -1) * worn * 2.5, cy, size, nose + roll, { grey: deep, fur }); // tired wings tremble
+    for (const b of dropped) world.roll(view, sx(b.x), sy(b.y), b.size, b.turn);
+    if (!over) for (const b of balls) world.roll(view, cx + b.x * S, cy - b.y * S, b.size, b.turn);
+    for (const n of nums) { const q = jerk(n.t / .18, 3); d.globalAlpha = n.t > .85 ? .5 : 1; const m = Math.min(W / 2, 14 + n.text.length * n.size * .36); plain(n.text, clamp(sx(n.x), m, W - m), sy(n.y), n.size * (1.5 - .5 * q), -.06); d.globalAlpha = 1; }
+    d.restore();
+    if (!over) gauge(y);
+    if (mode === 'fly') { bar(x); plain(spaced(g.total + g.score), 18, 62, 27, 0, 'left'); }
+    const tripTitle = mode === 'fly' && title < 2.4;
+    if (mode === 'fly' && !tripTitle) { // one thing at a time across the top
+      if (big) { const q = jerk(big.t / .22, 4), z = 1.6 - .6 * q, out = jerk((big.t - 1.75) / .25, 4); strip(big.words, W / 2 - 8 - out * W, H * .16, 42 * z, -.04); strip(big.points, W / 2 + 26 + out * W, H * .16 + 60, 52 * z, .03, HOT); }
+      else if (named < 2.2) { const out = jerk((named - 1.9) / .3, 4); strip('Stage ' + (g.stage + 1), W / 2 - 12 - out * W, H * .17, 50, -.04); strip(g.rules.name, W / 2 + 20 + out * W, H * .17 + 60, 32, .03, coloursOf(g.stage)[0].flat); }
+      else if (g.runup) { // the jump is coming: how far, and what it asks for
+        strip('Jump in ' + Math.max(0, Math.ceil((g.edge - x) / N.METRE)) + ' m', W / 2, H * .145, 36, -.03);
+        if (g.rules.power || T) strip(T ? 'Go go go!' : need(g.loops) + '!', W / 2 + 12, H * .145 + 50, 30 + (T ? 0 : 2 * Math.sin(clock * 5)), .025, T ? '#35d3a4' : HOT);
+      }
+    }
+    if (mode === 'fly' && title < 2.4) { const q = jerk(title / .25, 4), z = 1.5 - .5 * q, out = jerk((title - 2.1) / .3, 4); strip('Tripping', W / 2 - 14 - out * W, H * .13, 50 * z, -.05); strip('balls', W / 2 + 40 + out * W, H * .13 + 66, 58 * z, .03); }
+    if (peel < .4) { const h = H * 1.15 * (1 - jerk(peel / .36, 6)); d.fillStyle = PAPER; cutEdge(h + 12); d.fillStyle = peelInk; cutEdge(h); } // the summary is torn away upwards
+    if (mode === 'ready' || over && ended > END_WAIT) picker();
+    if (mode === 'ready') ring('Hold', demo);
+    else if (mode === 'fly' && hold && !g.trip && g.cat.held > N.WING_TIME) ring('Let go', false);
+    else if (over && ended > END_WAIT) { const miss = g.cat.x > g.edge, unpowered = miss && g.rules.power && !g.powered;
+      if (miss) strip('Missed!', W / 2 - 10, H * .15, 50, -.04); if (unpowered) { strip('3 loops first!', W / 2 + 12, H * .15 + 62, 34, .03, HOT); for (let i = 0; i < N.LOOPS; i++) { const X = W / 2 - 62 + i * 62, Y = H * .15 + 126; if (i < had) world.roll(view, X, Y, 1.05, clock * 2); else world.socket(view, X, Y, 0, 1.2); } } // the places it had filled at the edge
+      strip(spaced(g.total + g.score), W / 2, H * .15 + (unpowered ? 184 : miss ? 66 : 20), 40, -.02); ring('Again', clock % 1 < .35); }
+  }
+
+  function streamer(v) { // paper streamers along the path: long and fat when fast, fatter in a streak, green after a green pill
+    d.lineCap = 'butt'; d.lineJoin = 'round'; d.strokeStyle = g.cat.y > N.LEVEL * 2 ? '#fbe06a' : PAPER; if (greenish) d.strokeStyle = '#12a04a'; else if (g.streak > 2) d.strokeStyle = PINK;
+    for (let part = 0; part < 3; part++) {
+      const a = Math.floor(trail.length * part / 3), b = Math.floor(trail.length * (part + 1) / 3) - (part < 2 ? 3 : 8);
+      d.lineWidth = (1.5 + part * 2) * clamp(v / 420, .8, 1.5) * (1 + .12 * Math.min(10, g.streak) + greenish); d.beginPath();
+      for (let i = a; i <= b && i < trail.length; i++) d.lineTo(sx(trail[i].x), sy(trail[i].y));
+      d.stroke();
+    }
+  }
+
+  const spaced = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' '), FONT = '"Arial Black", "Helvetica Neue", system-ui, sans-serif';
+  function plain(word, x, y, size, tilt, side = 'center') { // cut-out letters, no strip
+    d.save(); d.translate(x, y); d.rotate(tilt); d.font = `900 ${size}px ${FONT}`; d.textAlign = side; d.textBaseline = 'middle'; d.lineJoin = 'round'; d.lineWidth = size * .42; d.strokeStyle = PAPER; d.strokeText(word, 0, 0); d.fillStyle = INK; d.fillText(word, 0, 0); d.restore();
+  }
+  function cutEdge(y) { d.beginPath(); d.moveTo(-9, -9); d.lineTo(-9, y); for (let i = 0; i <= 9; i++) d.lineTo(W * i / 9, y + [0, 14, -6, 9, -12, 5, 16, -4, 10, -2][i]); d.lineTo(W + 9, y); d.lineTo(W + 9, -9); d.fill(); }
+
+  // How far along the stage it is: this stage's colour, the black hole of the jump, the next stage's colour.
+  function bar(x) {
+    const l = 54, r = W - 62, y = 20, h = 12, all = g.end + 700, at = u => l + (r - l) * clamp(u / all, 0, 1), a = at(g.edge), b = at(g.end);
+    d.fillStyle = PAPER; d.fillRect(l - 6, y - 6, r - l + 12, h + 12); d.fillStyle = INK; d.fillRect(l - 3, y - 3, r - l + 6, h + 6);
+    d.fillStyle = coloursOf(g.stage)[0].flat; d.fillRect(l, y, a - l, h); d.fillStyle = coloursOf(g.stage + 1)[0].flat; d.fillRect(b, y, r - b, h);
+    d.fillStyle = PAPER; d.beginPath(); for (let i = 0; i <= 8; i++) { const u = i / 8, X = a + (b - a) * u, Y = y + h * .75 - Math.sin(u * Math.PI) * h * .55; d.moveTo(X + 1.3, Y); d.arc(X, Y, 1.3, 0, 7); } d.fill();
+    tinyCat(at(x), y + h / 2);
+  }
+  function tinyCat(x, y) { const p = new Path2D(); Cat.path([[x - 10, y - 12], [x - 4, y - 6], [x + 4, y - 6], [x + 10, y - 12], [x + 10, y + 4], [x, y + 10], [x - 10, y + 4]], p); d.lineJoin = 'miter'; d.lineWidth = 7; d.strokeStyle = PAPER; d.stroke(p); d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = PINK; d.fill(p); }
+
+  // For looking around: a small row at the top, before the first touch and after a landing. play.js asks `pick` what a touch hit.
+  const BOX = 40;
+  function picker() { STAGES.forEach((s, i) => { const x = 52 + i * (BOX + 8), y = 12; d.fillStyle = PAPER; d.fillRect(x - 3, y - 3, BOX + 6, BOX + 6); d.fillStyle = INK; d.fillRect(x, y, BOX, BOX); d.fillStyle = coloursOf(i)[0].flat; d.fillRect(x + 3, y + 3, BOX - 6, BOX - 6); if (i === g.stage) { d.fillStyle = INK; d.fillRect(x + 3, y + BOX - 9, BOX - 6, 6); } d.font = `900 20px ${FONT}`; d.textAlign = 'center'; d.textBaseline = 'middle'; d.fillStyle = INK; d.fillText(i + 1, x + BOX / 2, y + BOX / 2 - 1); }); }
+  const pick = (x, y) => { const i = Math.floor((x - 48) / (BOX + 8)); return y < BOX + 24 && i >= 0 && i < STAGES.length ? i : -1; };
+
+  // ---- the summary: a poster slapped over the game. The cat dances, the tablets it ate rain down, the numbers land one by one ----
+  let rain = [];
+  function openSummary(game) {
+    const r = F.random(seed + 5), n = Math.min(26, game.tablets.length), per = Math.max(4, Math.floor(W / 46)); rain = [];
+    for (let i = 0; i < n; i++) { const row = Math.floor(i / per), col = i % per; rain.push({ tab: game.tablets[i], x: (col + .5 + (r() - .5) * .4 + (row % 2 ? .25 : 0)) / per * (W - 20) + 10, lift: row * 26 + r() * 8, at: .35 + i * .055 + r() * .1, turn: Math.floor(r() * 4) }); }
+    big = null; nums.length = echoes.length = dropped.length = balls.length = 0; open = 0;
+  }
+  function summary() {
+    const t = ended, sky = coloursOf(g.stage)[0], cx = W / 2, cy = H * .37, floor = H * .565, slap = jerk(t / .22, 4), last = g.stage === STAGES.length - 1;
+    d.save(); d.translate(0, H * (1 - slap)); d.rotate(.05 * (1 - slap));
+    d.fillStyle = sky.flat; d.fillRect(-20, -20, W + 40, H + 60);
+    d.fillStyle = coloursOf(g.stage + 1)[0].flat; d.beginPath(); for (let i = 0; i < 9; i++) { const a = i * Math.PI * 2 / 9 + t * .22, R = H; d.moveTo(cx, cy); d.lineTo(cx + R * Math.cos(a), cy + R * Math.sin(a)); d.lineTo(cx + R * Math.cos(a + .35), cy + R * Math.sin(a + .35)); } d.fill();
+    d.fillStyle = PAPER; d.beginPath(); Cat.ring(cx, cy, Math.min(W * .37, H * .18), 22).forEach(p => d.lineTo(p[0], p[1])); d.fill();
+    d.fillStyle = PAPER; d.fillRect(-20, floor - 5, W + 40, 9); d.fillStyle = INK; d.fillRect(-20, floor, W + 40, H);
+    const z = Math.min(W / 390, H / 800) * 1.2, hop = Math.sin(Math.min(1, t / .5) * Math.PI) * 60 * (t < .5 ? 1 : 0);
+    d.fillStyle = 'rgba(24,18,26,.9)'; d.beginPath(); d.ellipse(cx, floor + 2, 62 * z, 9, 0, 0, 7); d.fill();
+    puss.s.flip = 1; puss.draw(d, cx + Math.sin(t * Math.PI) * 9, floor - 158 * z - hop, z, 1.35, {});
+    const view = { d };
+    for (const p of rain) { const u = t - p.at; if (u < 0) continue; const Y = floor - 14 - p.lift, from = -60, fall = Math.min(1, u / .42), up = u > .42 ? Math.abs(Math.sin(Math.min(1, (u - .42) / .5) * Math.PI * 2)) * 30 * Math.max(0, 1 - (u - .42) / .5) : 0, beat = u > 1 ? (Math.floor(t * 4) + p.turn) % 2 * 3 : 0; world.tablet(view, p.x, from + (Y - from) * fall * fall - up - beat, 30, p.tab, (p.turn + (fall < 1 ? Math.floor(t * 12) : 0)) & 3); }
+    strip('Stage ' + (g.stage + 1), cx - 10, H * .055, 30, -.03);
+    strip(last ? 'All night!' : made, cx + 8, H * .055 + 52, 46, .025, HOT);
+    const rows = [['Score', spaced(Math.round(g.score * jerk((t - .5) / .9, 16)))], ['Biggest loop', g.biggest.toFixed(0) + ' m'], ['Tablets', g.tablets.length], ['Longest trip', Math.round(g.longest) + ' s']]; if (g.total) rows.push(['All night', spaced(g.total + g.score)]);
+    const gapY = Math.min(44, H * .2 / rows.length), top = floor + gapY * .8;
+    rows.forEach(([name, value], i) => { const u = t - .5 - i * .25; if (u < 0) return; const q = jerk(u / .16, 3), y = top + i * gapY; d.textBaseline = 'middle'; d.fillStyle = PAPER; d.textAlign = 'left'; d.font = `900 ${i ? 21 : 25}px ${FONT}`; d.fillText(name, 26 - 200 * (1 - q), y); d.textAlign = 'right'; d.fillStyle = i ? sky.flat : HOT; d.font = `900 ${(i ? 25 : 36) * (1.6 - .6 * q)}px ${FONT}`; d.fillText(value, W - 26, y); });
+    d.restore();
+    if (sumOpen) ring(last ? 'Again' : 'Next', clock % 1 < .35); else if (hold && t > SUM_WAIT) ring('Let go', false);
+  }
+
+  function strip(word, x, y, size, tilt, paper) { // white words on a strip of black paper
+    d.save(); d.translate(x, y); d.rotate(tilt); d.font = `900 ${size}px "Arial Black", "Helvetica Neue", system-ui, sans-serif`; d.textAlign = 'center'; d.textBaseline = 'middle';
+    const w = d.measureText(word).width / 2 + size * .4, h = size * .68;
+    for (const [e, c] of [[4, PAPER], [0, INK]]) { d.fillStyle = c; d.beginPath(); d.moveTo(-w - e, -h * .92 - e); d.lineTo(w * .97 + e, -h - e); d.lineTo(w + e, h * .9 + e); d.lineTo(-w * .96 - e, h + e); d.fill(); }
+    d.fillStyle = paper || PAPER; d.fillText(word, 0, size * .05); d.restore();
+  }
+
+  function gauge(y) { // where you are in the stack, and the highest you have been
+    const x = W - 20, top = 18, h = 132, all = N.LEVELS * N.LEVEL - N.GROUND, at = v => top + h * (1 - clamp((v - N.GROUND) / all, 0, 1));
+    const pop = 2.5 + levelPop * 5;
+    d.fillStyle = PAPER; d.fillRect(x - 8 - pop, top - 3 - pop, 16 + pop * 2, h + 6 + pop * 2);
+    d.fillStyle = INK; d.fillRect(x - 5 - pop, top - pop, 10 + pop * 2, h + pop * 2);
+    for (let i = 0; i < N.LEVELS; i++) { d.fillStyle = coloursOf(g.stage + (g.cat.x > g.end ? 1 : 0))[i].flat; d.fillRect(x - 5, at((i + 1) * N.LEVEL), 10, at(i * N.LEVEL) - at((i + 1) * N.LEVEL) - 1); }
+    if (mode !== 'ready') { d.fillStyle = INK; d.fillRect(x - 5, at(g.top) - 1, 10, 2.5); }
+    const Y = at(y), p = new Path2D(); Cat.path([[x - 8, Y - 10], [x - 3, Y - 5], [x + 3, Y - 5], [x + 8, Y - 10], [x + 8, Y + 3], [x, Y + 8], [x - 8, Y + 3]], p); // the cat's head, tiny
+    d.lineJoin = 'miter'; d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = PINK; d.fill(p);
+  }
+
+  function ring(word, down) { // a thumb: the ring closes when it presses
+    const x = W / 2, y = H * (mode === 'sum' ? .915 : .88), r = down ? 24 : 34, hot = mode === 'over' ? '#8d8880' : PINK, o = (q, c) => { d.fillStyle = c; d.beginPath(); Cat.ring(x, y, q, 16).forEach(p => d.lineTo(p[0], p[1])); d.fill(); };
+    o(r + 8, PAPER); o(r + 4, INK); o(r - 2, down ? hot : PAPER); o(r - 11, INK); o(r - 16, down ? PAPER : hot);
+    strip(word, x, y - 66, 26, .02);
+  }
+  return { loaded: () => true, size: (k, s) => { world = window.World.create(k, s); }, ready: () => world.ready(), news, fresh: () => { puss = Cat.create(); echoes.length = dropped.length = 0; open = 0; }, summary: openSummary, pick, begin: () => { const game = q.g; if (game.total || ended > 0) peelInk = coloursOf(game.stage ? game.stage - 1 : STAGES.length - 1)[0].flat; peel = mode === 'sum' ? 0 : 9; named = 0; big = null; nums.length = 0; world.keepOnly([skyOf(game.stage), skyOf(game.stage + 1)]); scraps.length = balls.length = 0; blast = null; title = 9; px = q.g ? q.g.cat.x : 0; },
+    cat: (dt, now) => puss.update(dt, now), land: c => { see(); land(c); }, move, draw: (x, y, v) => { see(); draw(x, y, v); } };
+};
+</script>
+<script>
+// Instruments for the music and effects, all made by code with Web Audio: no recordings, no samples.
+// Works on a live or an offline context, so the tests render the very same sound the phone plays.
+'use strict';
+{
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  // Mouth shapes for the voice: where its first four resonances (formants) sit, in Hz.
+  const VOWEL = { m: [270, 1100, 2200, 3100], ee: [330, 2250, 3000, 3600], w: [290, 610, 2150, 3100], oo: [330, 720, 2250, 3200], oh: [500, 880, 2500, 3300], ah: [820, 1230, 2750, 3500] };
+  const THROAT = [[80, 1], [100, -1], [150, .6], [220, -.35]]; // each resonance: how wide (Hz), how strong (the sign stops neighbours cancelling)
+
+  window.SoundSynth = function (ctx) {
+    const make = (kind, set) => { const n = ctx[kind](); for (const k in set) if (n[k] && n[k].setValueAtTime) n[k].value = set[k]; else n[k] = set[k]; return n; };
+    const chain = (...nodes) => { for (let i = 1; i < nodes.length; i++) nodes[i - 1].connect(nodes[i]); return nodes[nodes.length - 1]; };
+    const gain = (v, to) => { const g = make('createGain', { gain: v }); if (to) g.connect(to); return g; };
+    const filter = (type, frequency, Q = 0) => make('createBiquadFilter', { type, frequency, Q });
+
+    // Two seconds of noise, the same every time.
+    const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    { const a = noise.getChannelData(0); let s = 12345; for (let i = 0; i < a.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) | 0; a[i] = s / 2147483648; } }
+    let from = 0;
+    function hiss(t, dur) { // a noise source playing from t for dur
+      const s = make('createBufferSource', { buffer: noise, loop: true });
+      from = (from + .373) % 1.5; s.start(t, from); s.stop(t + dur); return s;
+    }
+    function osc(type, f, t, dur) {
+      const o = ctx.createOscillator(); if (typeof type === 'string') o.type = type; else o.setPeriodicWave(type);
+      o.frequency.setValueAtTime(f, t); o.start(t); o.stop(t + dur); return o;
+    }
+    // Loudness shape: up in `a`, then dies away so that it is about gone after `d`.
+    function hit(g, t, peak, a, d) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0, t + a, d / 5); }
+
+    // A soft, woody piano: a few harmonics.
+    const harmonics = list => { const re = new Float32Array(list.length + 1), im = new Float32Array(list.length + 1); list.forEach((v, i) => { im[i + 1] = v; }); return ctx.createPeriodicWave(re, im); };
+    const piano = harmonics([1, .55, .3, .22, .1, .12, .05, .06]), organ = harmonics([1, .7, 0, .4, 0, .15, 0, .2]);
+
+    const curve = (fn, n = 1024) => { const c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn(i / (n - 1) * 2 - 1); return c; };
+
+    // For the breakbeat tracks: a mouthful of noise through one filter, and a note whose pitch drops.
+    function burst(t, out, type, freq, q, v, a, d) {
+      const s = hiss(t, d + a + .05), f = filter(type, freq, q), g = gain(0, out);
+      hit(g, t, v, a, d); chain(s, f, g);
+    }
+    function thump(t, out, type, f0, f1, fall, v, d, a = .001) {
+      const o = osc(type, f0, t, d + .05), g = gain(0, out);
+      o.frequency.exponentialRampToValueAtTime(f1, t + fall); hit(g, t, v, a, d); o.connect(g);
+    }
+    // Struck metal: one wave shaking the pitch of another, at a ratio that makes no clear note.
+    function clang(t, out, freq, ratio, bite, v, d) {
+      const o = osc('sine', freq, t, d + .05), m = osc('square', freq * ratio, t, d + .05), depth = gain(freq * bite), g = gain(0, out);
+      depth.gain.setTargetAtTime(freq * bite * .15, t, d / 4); m.connect(depth); depth.connect(o.frequency); hit(g, t, v, .001, d); o.connect(g);
+    }
+    const snarl = curve(x => Math.tanh(x * 4));
+
+    const S = {
+      hz, make, chain, gain, filter, curve,
+
+      kick(t, out, v = 1, deep = 48) {
+        const o = osc('sine', 165, t, .4), g = gain(0, out);
+        o.frequency.exponentialRampToValueAtTime(deep, t + .09);
+        hit(g, t, v, .002, .34); o.connect(g);
+      },
+      clap(t, out, v = 1) {
+        const s = hiss(t, .3), f = filter('bandpass', 1500, 1), g = gain(0, out);
+        g.gain.setValueAtTime(0, t);
+        for (let i = 0; i < 3; i++) { g.gain.setValueAtTime(v, t + i * .012); g.gain.setTargetAtTime(v * .2, t + i * .012 + .001, .005); }
+        g.gain.setTargetAtTime(0, t + .036, .045); chain(s, f, g);
+      },
+      hat(t, out, v = 1, long = .045) {
+        const s = hiss(t, long + .05), f = filter('highpass', 7800, 2), g = gain(0, out);
+        hit(g, t, v, .002, long); chain(s, f, g);
+      },
+      snare(t, out, v = 1) {
+        const s = hiss(t, .15), f = filter('highpass', 1800), g = gain(0, out);
+        hit(g, t, v, .001, .11); chain(s, f, g);
+      },
+      rim(t, out, v = 1, midi = 81) {
+        const o = osc('triangle', hz(midi), t, .06), g = gain(0, out);
+        hit(g, t, v, .001, .04); o.connect(g);
+      },
+      crash(t, out, v = 1) {
+        const s = hiss(t, 1.4), f = filter('highpass', 4200), g = gain(0, out);
+        hit(g, t, v, .004, 1.2); chain(s, f, g);
+      },
+      // Noise sliding up or down: risers and whooshes. `swell` rises to the end, otherwise it fades.
+      sweep(t, out, dur, f0, f1, v, swell, q = 3) {
+        const s = hiss(t, dur + .12), f = filter('bandpass', f0, q), g = gain(0, out);
+        f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+        g.gain.setValueAtTime(0, t);
+        if (swell) { g.gain.exponentialRampToValueAtTime(.0001 + v * .05, t + .03); g.gain.exponentialRampToValueAtTime(.0001 + v, t + dur); }
+        else { g.gain.linearRampToValueAtTime(v, t + dur * .25); }
+        g.gain.setTargetAtTime(0, t + dur, swell ? .012 : .05); chain(s, f, g);
+      },
+      // One plain note, for effects. `to` glides the pitch there.
+      tone(t, out, midi, dur, v, type = 'sine', to, a = .004) {
+        const o = osc(type === 'piano' ? piano : type === 'organ' ? organ : type, hz(midi), t, dur + .1), g = gain(0, out);
+        if (to !== undefined) o.frequency.exponentialRampToValueAtTime(hz(to), t + dur);
+        hit(g, t, v, a, dur); o.connect(g);
+      },
+      // Piano chord: the notes share one filter that closes as it rings.
+      keys(t, out, midis, dur, v, bright = 1) {
+        const f = filter('lowpass', 800), g = gain(0, out);
+        f.frequency.setValueAtTime(900 + 4200 * bright, t); f.frequency.setTargetAtTime(700, t + .01, .12);
+        hit(g, t, v, .005, dur); chain(f, g);
+        midis.forEach((m, i) => { const o = osc(piano, hz(m), t, dur + .15); o.detune.value = i % 2 ? 4 : -4; o.connect(f); });
+      },
+      // Saw chord through a resonant filter: dub stabs and rave stabs.
+      stab(t, out, midis, dur, v, cut, res = 6, a = .004) {
+        const f = filter('lowpass', cut, res), g = gain(0, out);
+        f.frequency.setValueAtTime(cut * 2.5, t); f.frequency.setTargetAtTime(cut, t + .01, dur / 4);
+        hit(g, t, v, a, dur); chain(f, g);
+        midis.forEach((m, i) => { const o = osc('sawtooth', hz(m), t, dur + .2); o.detune.value = (i % 2 ? 1 : -1) * (6 + i * 2); o.connect(f); });
+      },
+      // A slow chord that swells and stays: breakdowns and the jump.
+      pad(t, out, midis, dur, v, cut = 1500) {
+        const f = filter('lowpass', cut, 1), g = gain(0, out);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .4); g.gain.setTargetAtTime(0, t + dur * .85, dur * .1); chain(f, g);
+        midis.forEach(m => { for (const d of [-9, 9]) { const o = osc('sawtooth', hz(m), t, dur * 1.4); o.detune.value = d; o.connect(f); } });
+      },
+      // ---- the breakbeat kit: (time, out, loudness, pitch in Hz) ----
+      bkick(t, out, v = 1) { thump(t, out, 'sine', 190, 52, .06, v, .26); burst(t, out, 'bandpass', 2800, 1, v * .25, .001, .018); },
+      bsnare(t, out, v = 1, f = 190) { // soft hits (ghost notes) are short and thin, hard ones ring
+        thump(t, out, 'triangle', f * 1.5, f, .03, v * .8, .11);
+        burst(t, out, 'bandpass', 2600, .4, v * 1.5, .001, v > .25 ? .19 : .07);
+      },
+      bclap(t, out, v = 1) { for (let i = 0; i < 3; i++) burst(t + i * .011, out, 'bandpass', 1300 + i * 150, 1.2, v, .001, i < 2 ? .02 : .15); },
+      conga(t, out, v = 1, f = 220) { thump(t, out, 'sine', f * 1.35, f, .025, v, .24); thump(t, out, 'sine', f * 2.4, f * 1.9, .02, v * .22, .06); },
+      slap(t, out, v = 1, f = 330) { thump(t, out, 'triangle', f * 1.4, f, .012, v * .6, .07); burst(t, out, 'bandpass', 2100, 2.5, v * 1.6, .001, .045); },
+      bongo(t, out, v = 1, f = 420) { thump(t, out, 'sine', f * 1.25, f, .015, v, .12); burst(t, out, 'bandpass', f * 5, 3, v * .5, .001, .02); },
+      cowbell(t, out, v = 1, f = 560) {
+        const bp = filter('bandpass', f * 1.6, 2.5), g = gain(0, out); bp.connect(g);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * 1.5, t + .002); g.gain.setTargetAtTime(v * .45, t + .004, .018); g.gain.setTargetAtTime(0, t + .07, .045);
+        for (const r of [1, 1.48]) osc('square', f * r, t, .3).connect(bp);
+      },
+      agogo(t, out, v = 1, f = 900) { thump(t, out, 'triangle', f, f, .01, v, .3); thump(t, out, 'sine', f * 2.76, f * 2.76, .01, v * .45, .16); },
+      timbale(t, out, v = 1, f = 300) { thump(t, out, 'triangle', f * 1.15, f, .02, v * .7, .18); clang(t, out, f * 2.2, 1.47, .8, v * .35, .2); burst(t, out, 'highpass', 3000, 0, v * .6, .001, .05); },
+      shaker(t, out, v = 1, f = 6200) { burst(t, out, 'bandpass', f, 1.4, v * 1.4, .014, .05); },
+      tamb(t, out, v = 1, f = 9000) { burst(t, out, 'bandpass', f, 5, v * 2.4, .002, .11); burst(t + .018, out, 'bandpass', f * .78, 6, v * 1.6, .002, .08); },
+      tom(t, out, v = 1, f = 120) { thump(t, out, 'sine', f * 1.9, f, .05, v, .3); burst(t, out, 'bandpass', f * 8, 1.5, v * .3, .001, .03); },
+      can(t, out, v = 1, f = 1300) { burst(t, out, 'bandpass', f, 14, v * 5, .001, .07); thump(t, out, 'square', f * .52, f * .5, .02, v * .12, .04); },
+      bin(t, out, v = 1, f = 230) { clang(t, out, f, 2.31, 2.2, v * .55, .3); burst(t, out, 'bandpass', f * 5.3, 7, v * 2, .001, .16); },
+      pipe(t, out, v = 1, f = 720) { clang(t, out, f, 1.41, .7, v * .6, .22); },
+      tick(t, out, v = 1, f = 5200) { burst(t, out, 'bandpass', f, 9, v * 3.5, .001, .03); },
+      // A short rude chord: saws that scoop up into the note, overdriven, then cut off dead.
+      rude(t, out, midis, dur, v, cut) {
+        const mix = gain(1 / midis.length), w = make('createWaveShaper', { curve: snarl }), f = filter('lowpass', cut, 7), g = gain(0, out);
+        chain(mix, w, f, g);
+        f.frequency.setValueAtTime(cut * 3, t); f.frequency.setTargetAtTime(cut, t + .005, dur / 3);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.setValueAtTime(v, t + dur * .7); g.gain.setTargetAtTime(0, t + dur * .7, .012);
+        midis.forEach((m, i) => { const o = osc('sawtooth', hz(m - 1), t, dur + .1); o.frequency.exponentialRampToValueAtTime(hz(m), t + .03); o.detune.value = (i % 2 ? 9 : -9); o.connect(mix); });
+      },
+      // ---- one voice that is never remade: basses and acid lines (the 303 sound) ----
+      line(out, { type = 'sawtooth', res = 14, drive = 0, level = .3, sub = 0 }) {
+        const o = make('createOscillator', { type }), f = filter('lowpass', 300, res), f2 = filter('lowpass', 2000, -3), amp = gain(0), end = gain(level, out);
+        o.connect(f); f.connect(f2); f2.connect(amp);
+        if (drive) { const w = make('createWaveShaper', { curve: curve(x => Math.tanh(x * drive) / Math.tanh(drive)) }); chain(amp, w, end); }
+        else amp.connect(end);
+        o.start();
+        let low = null;
+        if (sub) { low = make('createOscillator', { type: 'sine' }); const lg = gain(sub, amp); low.connect(lg); low.start(); }
+        return {
+          // slide: glide from the last note; held: the next note will glide out of this one
+          note(t, midi, dur, cut, env, decay, accent, slide, detune = 0) {
+            const freq = hz(midi), glide = slide ? .028 : .001;
+            o.frequency.setTargetAtTime(freq, t, glide); o.detune.setTargetAtTime(detune, t, .05);
+            if (low) { low.frequency.setTargetAtTime(freq / 2, t, glide); low.detune.setTargetAtTime(detune, t, .05); }
+            const top = Math.min(11000, cut * Math.pow(2, env * (accent ? 1.5 : 1))), base = Math.min(9000, cut);
+            f2.frequency.setTargetAtTime(Math.min(12000, top * 1.6), t, .01);
+            f.frequency.cancelScheduledValues(t); amp.gain.cancelScheduledValues(t);
+            if (!slide) f.frequency.setTargetAtTime(top, t, .003);
+            f.frequency.setTargetAtTime(base, t + .012, accent ? decay * .7 : decay);
+            amp.gain.setTargetAtTime(accent ? 1.35 : .85, t, slide ? .012 : .003);
+            amp.gain.setTargetAtTime(0, t + dur, .012);
+          },
+          off(t) { amp.gain.cancelScheduledValues(t); amp.gain.setTargetAtTime(0, t, .02); },
+          stop() { try { o.stop(); if (low) low.stop(); } catch (e) {} end.disconnect(); },
+        };
+      },
+      // ---- the cat ----
+      // A meow is a buzzy voice through two moving mouth shapes: "mm-ee-ow". `path` is its tune, in notes.
+      meow(t, out, path, dur, v) {
+        const o = osc('sawtooth', hz(path[0]), t, dur + .1), g = gain(0, out);
+        path.forEach((m, i) => { if (i) o.frequency.linearRampToValueAtTime(hz(m), t + dur * i / (path.length - 1)); });
+        const wob = osc('sine', 11, t, dur + .1), depth = gain(35); chain(wob, depth); depth.connect(o.detune);
+        const mouth = [[[500, 1000, 650], 5, 1], [[2300, 1900, 900], 9, .6]];
+        for (const [[a, b, c], q, amp] of mouth) {
+          const f = filter('bandpass', a, q), k = gain(amp * 3, g);
+          f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + dur * .35); f.frequency.linearRampToValueAtTime(c, t + dur);
+          chain(o, f, k);
+        }
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .18); g.gain.linearRampToValueAtTime(v * .7, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur);
+      },
+      // ---- the whoa ----
+      // A voice saying "whoa": a buzz (the vocal folds) and some breath, through a mouth that moves from shape to shape.
+      // One throat can carry several singers, which is how a crowd stays cheap. All times are seconds after t.
+      // pitch: [[time, note]]; mouth: [[time, vowel]]; loud: [[time, 0 to 1]]; wobble: [[time, cents, per second]]
+      // singers: [{ cents, late }]; size: above 1 is a smaller head; breath: how airy
+      throat(t, out, { pitch, mouth, loud, wobble, singers, size = 1, breath = .25, v = 1 }) {
+        const length = loud[loud.length - 1][0], late0 = Math.max(0, ...singers.map(s => s.late || 0)), end = t + length + late0, dur = length + late0 + .15;
+        const ramp = (param, points, late = 0) => { param.setValueAtTime(points[0][1], t); points.forEach(([s, x]) => param.linearRampToValueAtTime(x, t + late + s)); };
+        const pitchAt = s => { let [a, m] = pitch[0]; for (const [b, n] of pitch) { if (s <= b) return b > a ? m + (n - m) * (s - a) / (b - a) : n; a = b; m = n; } return m; };
+        const g = gain(0, out), source = gain(1), soft = filter('lowpass', 4200 * size);
+        ramp(g.gain, loud.map(([s, x]) => [s, x * v])); g.gain.setTargetAtTime(0, end, .03);
+        THROAT.forEach(([wide, level], k) => {
+          // a singer opens up the first resonance rather than let the note climb over it
+          const at = mouth.map(([s, name]) => [s, k ? VOWEL[name][k] * size : Math.max(VOWEL[name][0] * size, hz(pitchAt(s)) * 1.06)]);
+          const f = filter('bandpass', at[0][1], 1), a = gain(level * 2.6, g);
+          ramp(f.frequency, at); ramp(f.Q, at.map(([s, x]) => [s, x / (wide * size)]));
+          chain(source, f, a);
+        });
+        const low = filter('lowpass', 350 * size), chest = gain(.22, g); chain(source, low, chest); // the body of the voice
+        soft.connect(source);
+        const air = hiss(t, dur), airy = gain(0, source); // breath: an "h" to begin with, then just a little
+        airy.gain.setValueAtTime(breath * 1.4, t); airy.gain.linearRampToValueAtTime(breath * .2, t + .22); airy.gain.linearRampToValueAtTime(breath * .45, end);
+        air.connect(airy);
+        const lfo = osc('sine', wobble[0][2], t, dur), depth = gain(0); lfo.connect(depth);
+        ramp(depth.gain, wobble.map(([s, c]) => [s, c])); ramp(lfo.frequency, wobble.map(([s, , r]) => [s, r]));
+        singers.forEach(({ cents = 0, late = 0 }, i) => {
+          const o = osc('sawtooth', hz(pitch[0][1]), t, length + late + .15), mix = gain(1 / Math.sqrt(singers.length), soft);
+          ramp(o.frequency, pitch.map(([s, m]) => [s, hz(m)]), late); o.detune.value = cents; depth.connect(o.detune);
+          const shake = hiss(t, length + late + .15), slow = filter('lowpass', 9 + i * 2), much = gain(700); chain(shake, slow, much); much.connect(o.detune); // no voice is perfectly steady
+          o.connect(mix);
+        });
+      },
+      // A purr: a low buzz that flutters about 25 times a second.
+      purr(t, out, midi, dur, v) {
+        const o = osc('sawtooth', hz(midi), t, dur + .1), f = filter('lowpass', 520, 3), flutter = gain(.5), g = gain(0, out);
+        const lfo = osc('square', 24, t, dur + .1), depth = gain(.5), soft = filter('lowpass', 60); chain(lfo, soft, depth); depth.connect(flutter.gain);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .08); g.gain.setValueAtTime(v, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur);
+        chain(o, f, flutter, g);
+      },
+    };
+    return S;
+  };
+}
+</script>
+<script>
+// The tunes. The first four play in the game, one a stage; the four after them are breakbeat tracks for
+// the client to choose from. All our own: written here, nothing copied or sampled.
+//
+// Drums: 16 steps a bar, x hit, o soft hit, . rest.
+// Lines (bass, lead, lead2): one word a step, in semitones from `root`; . rest;
+//   a = accent, s = slide into this note from the one before. Longer lines run over several bars.
+// Chords: one chord a bar, in semitones from `root`; `stabs` says when they sound.
+// Kit (breakbeat tracks, in place of `drums`): one entry a drum. `play` is a sound in synth.js, `f` its pitch,
+//   `part` the switch in `form` it answers to, `pan` where it stands, `grit` overdriven.
+//   hits: X loud, x hit, o ghost, . rest, over one or more bars. fill4 / fill8: played instead in
+//   every 4th / 8th bar of a section ('' drops the drum out for that bar).
+// Form: the parts of each section and its length in bars. It starts at the top and comes back to `again`.
+'use strict';
+window.SoundTunes = [
+  {
+    name: 'Window Seat', idea: 'warm, happy piano house', bpm: 122, swing: .1, trim: 1.14,
+    key: 'F major', root: 41, scale: [0, 2, 4, 5, 7, 9, 11], fx: [0, 2, 4, 7, 9], // F
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x...', hat: 'o.o.o.o.o.o.o.oo', ohat: '..x...x...x...x.', perc: '...o..o....o.o..' },
+    chords: [[17, 21, 24, 28], [19, 23, 26, 28], [16, 19, 23, 26], [21, 24, 28, 31]], // Bbmaj7, C6, Am7, Dm7
+    stabs: 'x..x..x...x..x..', voice: 'keys',
+    bass: { voice: { type: 'triangle', res: 2, level: .42, sub: .5 }, cut: 500, env: 2, decay: .09,
+      notes: '. . 5 . . . 17 . . . 5 . 12 . 5 . . . 7 . . . 19 . . . 7 . 14 . 7 . . . 4 . . . 16 . . . 4 . 11 . 4 . . . 9 . . . 21 . . 9 . . 16 . 12 .' },
+    lead: { voice: { type: 'square', res: 4, level: .09 }, cut: 1500, env: 1.5, decay: .12,
+      notes: '. . . . . . . . 36 . . 33 . . 31 . . . . . . . . . 35 . . 31 . . 28 . . . . . . . . . 31 . . 35 . . 38 . 36 . . . 33 . . . . . . . . . . .' },
+    form: [['intro', 4, 'kick hat bass'], ['groove', 8, 'kick hat clap ohat bass chords'], ['build', 4, 'hat chords roll riser'],
+      ['drop', 12, 'kick clap hat ohat bass chords lead perc'], ['break', 8, 'chords pad lead'], ['lift', 4, 'chords bass clap roll riser']],
+    again: 'groove',
+  },
+  {
+    name: 'Wet Paint', idea: 'squelchy acid, one 303-style line', bpm: 126, swing: 0, trim: .9,
+    key: 'A minor', root: 33, scale: [0, 2, 3, 5, 7, 8, 10], fx: [0, 3, 5, 7, 10], // A
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x..o', hat: 'x.x.x.x.x.x.x.x.', ohat: '..x...x...x...x.', perc: '.o.o.o.o.o.o.o.o' },
+    chords: [[24, 27, 31], [24, 27, 31], [20, 24, 27], [22, 26, 29]], stabs: '..........x.....', voice: 'stab',
+    bass: { voice: { type: 'sine', res: 0, level: .42, drive: 2.5 }, cut: 900, env: 0, decay: .1,
+      notes: '. . 0 . . . 0 . . . 0 . . . 0 . . . 0 . . . 0 . . . 0 . . 0 3 .' },
+    lead: { voice: { type: 'sawtooth', res: 17, level: .17, drive: 2.5 }, cut: 330, env: 2.6, decay: .11, sweep: 16,
+      notes: '12a . 12 24s . 12 15a . 10s 12 . 24a . 19 22s 12 12 . 7a 19s . 12 . 15 17s 15a . 12 27s 24 . 10a' },
+    form: [['intro', 4, 'kick lead'], ['groove', 8, 'kick hat bass lead clap'], ['drop', 12, 'kick clap hat ohat bass lead chords perc'],
+      ['break', 6, 'lead pad'], ['build', 4, 'lead roll riser hat'], ['drop', 12, 'kick clap hat ohat bass lead chords perc']],
+    again: 'groove',
+  },
+  {
+    name: 'Under the Arches', idea: 'deep and hypnotic: dub chords, rolling bass', bpm: 120, swing: .16, trim: .98,
+    key: 'D minor (dorian)', root: 38, scale: [0, 2, 3, 5, 7, 9, 10], fx: [0, 3, 5, 7, 10], // D
+    drums: { kick: 'x...x...x...x...', clap: '....x.......x...', hat: '..o...o...o...oo', ohat: '..........x.....', perc: 'o.ox..o.o.ox..o.' },
+    chords: [[12, 15, 19, 22, 26], [12, 15, 19, 22, 26], [17, 21, 24, 27, 31], [10, 14, 17, 21, 24]], // Dm9, Dm9, G9, Cmaj9
+    stabs: '...x......x.....', voice: 'dub',
+    bass: { voice: { type: 'sawtooth', res: 5, level: .3, sub: 1 }, cut: 170, env: 1.6, decay: .07,
+      notes: '. 0 0 0 . 0 0 . . 0 0 12 . 0 10 . . 0 0 0 . 0 0 . . 3 3 5 . 7 5 .' },
+    lead: { voice: { type: 'triangle', res: 1, level: .12 }, cut: 2500, env: 0, decay: .2,
+      notes: '. . . . . . . . . . . . 31 . . . . . . . . . 29 . . . . . . . . . . . . . . . . . . . 27 . 26 . . . . . . . . . . . . . . . . . . .' },
+    form: [['intro', 8, 'kick bass perc'], ['groove', 12, 'kick bass perc hat chords clap'], ['break', 8, 'chords pad perc'],
+      ['build', 4, 'bass chords perc hat riser'], ['drop', 16, 'kick clap hat ohat perc bass chords lead']],
+    again: 'groove',
+  },
+  {
+    name: 'Nine Lives', idea: 'peak-time acid: two lines that answer each other', bpm: 129, swing: .04, trim: 1.12,
+    key: 'G minor (phrygian)', root: 31, scale: [0, 1, 3, 5, 7, 8, 10], fx: [0, 3, 5, 7, 10], // G
+    drums: { kick: 'x...x...x...x..o', clap: '....x.......x...', hat: 'xoxoxoxoxoxoxoxo', ohat: '..x...x...x...x.', perc: '.......x......x.' },
+    chords: [[24, 27, 31], [24, 27, 31], [25, 29, 32], [22, 27, 31]], stabs: 'x.........x.....', voice: 'rave',
+    bass: { voice: { type: 'square', res: 3, level: .22, sub: 1.2 }, cut: 220, env: 1, decay: .06,
+      notes: '. . 0 0 . . 0 0 . . 0 0 . . 0 1' },
+    // the first line asks (bars 1 and 3), the second answers (bars 2 and 4)
+    lead: { voice: { type: 'sawtooth', res: 16, level: .15, drive: 3 }, cut: 420, env: 2.4, decay: .09, sweep: 8,
+      notes: '12a 12 . 24s 13 . 12 19a . 12 15s . 12a . 13s . . . . . . . . . . . . . . . . . 12a 12 . 24s 13 . 12 20a . 19s 15 . 13a . 12 15s . . . . . . . . . . . . . . . .' },
+    lead2: { voice: { type: 'square', res: 18, level: .09, drive: 2 }, cut: 700, env: 2.2, decay: .07,
+      notes: '. . . . . . . . . . . . . . . . 31a . 31 . 36s . 34 31a . 29s . 27 . 24a 25s . . . . . . . . . . . . . . . . . 36a . 37s 36 . 31 . 34a 32s . 31 . 27a 29s 31 .' },
+    form: [['intro', 4, 'kick hat lead'], ['groove', 8, 'kick hat clap bass lead lead2'], ['build', 4, 'lead lead2 roll riser'],
+      ['drop', 16, 'kick clap hat ohat bass lead lead2 chords perc'], ['break', 6, 'lead2 pad chords'], ['lift', 4, 'lead lead2 roll riser clap']],
+    again: 'groove',
+  },
+  {
+    name: 'Bin Day', idea: 'fast and nasty: bins, cans and pipes', bpm: 140, swing: .08, trim: 1.13,
+    key: 'E minor (phrygian)', root: 40, scale: [0, 1, 3, 5, 7, 8, 10], fx: [0, 3, 5, 7, 10], // E
+    drums: {}, gate: { perc: .08, perc2: .3, hat: .06, clap: 0, chords: .1, lead: .34 },
+    kit: [
+      { name: 'kick', play: 'bkick', part: 'kick', level: .62, grit: true, hits: 'X.x....x..X..... X..x......xX..x.', fill8: 'X..x..x...x.x...' },
+      { name: 'snare', play: 'bsnare', part: 'clap', level: .5, grit: true, f: 200, hits: '....X..o.o..X..o ....X.o..o..X.oo', fill4: '....X..o.oXoXxxx', fill8: 'X..X..X.xxxxXXXX' },
+      { name: 'ticks', play: 'tick', part: 'hat', level: .12, pan: .3, f: 6500, hits: 'x.oxx.o.x.oxx.oo' },
+      { name: 'hiss hat', play: 'hat', part: 'ohat', level: .13, pan: -.2, f: .14, hits: '......x.......x.' },
+      { name: 'tin can', play: 'can', part: 'perc', level: 0.34, pan: -.45, f: 1250, hits: '...x..x....x.x.. ..x....x.x....xo', fill8: '..xxx.xxx.xxxxxx' },
+      { name: 'small can', play: 'can', part: 'perc', level: 0.22, pan: .5, f: 2350, hits: '.o....o..o...... .o...o......o...', fill4: '........x.xx.xxx' },
+      { name: 'bin lid', play: 'bin', part: 'perc', level: 0.43, pan: .25, f: 215, hits: '..........X..... ................', fill8: 'X.....X.....X...' },
+      { name: 'pipe', play: 'pipe', part: 'perc2', level: 0.23, pan: -.3, f: 740, hits: '................ ......x..x....x.' },
+      { name: 'anvil', play: 'pipe', part: 'perc2', level: 0.13, pan: .6, f: 1480, hits: 'x.....x.....x... ..x.....x.....x.' },
+    ],
+    chords: [[12, 19, 24], [12, 19, 24], [13, 20, 25], [12, 19, 24]], stabs: 'x..x..........x.', voice: 'rude',
+    bass: { voice: { type: 'sawtooth', res: 7, level: 0.085, drive: 6, sub: .5 }, cut: 323, env: 2.2, decay: .08,
+      notes: '0a . . 0 . . 0 3s . . 0 . . . 1 . 0a . . 0 . . 12 10s . . 0 . 7 . 5s 1' },
+    lead: { voice: { type: 'square', res: 9, level: .06, drive: 3 }, cut: 900, env: 2, decay: .07,
+      notes: '. . . . . . . . . . . . . . . . . . . . . . . . . . 31a . . 31 . 29s' },
+    form: [['intro', 4, 'kick hat perc'], ['groove', 8, 'kick clap hat bass perc chords'], ['build', 4, 'perc perc2 roll riser'],
+      ['drop', 16, 'kick clap hat ohat perc perc2 bass chords lead'], ['break', 8, 'perc perc2 pad hat'], ['lift', 4, 'perc clap hat bass roll riser']],
+    again: 'groove',
+  },
+  {
+    name: 'Heavy Paws', idea: 'slow, heavy and funky: congas and bongos', bpm: 108, swing: .22, trim: 1.48,
+    key: 'C minor (dorian)', root: 36, scale: [0, 2, 3, 5, 7, 9, 10], fx: [0, 3, 5, 7, 10], // C
+    drums: {}, gate: { perc: .08, perc2: .3, hat: .06, clap: 0, chords: .1, lead: .34 },
+    kit: [
+      { name: 'kick', play: 'bkick', part: 'kick', level: .68, grit: true, hits: 'X.........x..x.. X..x......X.....', fill8: 'X..x..x...X..x.x' },
+      { name: 'snare', play: 'bsnare', part: 'clap', level: .56, grit: true, f: 165, hits: '....X..o.....o.o ....X....o.oX..o', fill8: '....X..o.o.oXoXX' },
+      { name: 'ride hat', play: 'hat', part: 'hat', level: .085, pan: .2, f: .04, hits: 'x.o.x.o.x.o.x.oo' },
+      { name: 'low conga', play: 'conga', part: 'perc', level: 0.43, pan: -.4, f: 150, hits: '......x.......xx ......x....x..x.', fill4: '......x...x.x.xx' },
+      { name: 'high conga', play: 'conga', part: 'perc', level: 0.38, pan: -.2, f: 225, hits: '..xx......xo.... ..x....o..xx....', fill4: '..xx..x.xx..x...' },
+      { name: 'conga slap', play: 'slap', part: 'perc', level: 0.31, pan: -.3, f: 340, hits: '.o..X....o...o.. .o..o....o..X..o' },
+      { name: 'high bongo', play: 'bongo', part: 'perc2', level: 0.27, pan: .45, f: 560, hits: '................ x.xo..x.x..o....', fill4: 'xoxxoxxoxxxoxxXX' },
+      { name: 'low bongo', play: 'bongo', part: 'perc2', level: 0.31, pan: .35, f: 390, hits: '.......o.......o ...x.x.......x.x', fill8: '..x...x.x.x.X.X.' },
+    ],
+    chords: [[12, 15, 19, 22], [12, 15, 19, 22], [17, 21, 24, 27], [12, 15, 19, 22]], stabs: '...x..........x.', voice: 'rude',
+    bass: { voice: { type: 'square', res: 5, level: 0.091, drive: 4, sub: .8 }, cut: 240, env: 1.8, decay: .11,
+      notes: '0a . . . . 0 . 3 . . 5s 7 . . 3 . 0a . . . . 0 . 10 . 7 . . 5s 3 . .' },
+    lead: { voice: { type: 'triangle', res: 2, level: .09 }, cut: 2200, env: .5, decay: .15,
+      notes: '. . . . . . . . . . . . . . . . . . . . . . . . 27 . 26s 24 . . . .' },
+    form: [['intro', 4, 'hat perc kick'], ['groove', 8, 'kick clap hat bass perc chords'], ['build', 4, 'perc perc2 roll riser'],
+      ['drop', 16, 'kick clap hat perc perc2 bass chords lead'], ['break', 8, 'perc perc2 pad'], ['lift', 4, 'perc clap hat bass roll riser']],
+    again: 'groove',
+  },
+  {
+    name: 'Bell the Cat', idea: 'breaks meet acid: cowbell, agogo and timbales', bpm: 125, swing: .1, trim: 1.41,
+    key: 'F# minor', root: 30, scale: [0, 2, 3, 5, 7, 8, 10], fx: [0, 3, 5, 7, 10], // F#
+    drums: {}, gate: { perc: .08, perc2: .3, hat: .06, clap: 0, chords: .1, lead: .2 },
+    kit: [
+      { name: 'kick', play: 'bkick', part: 'kick', level: .62, grit: true, hits: 'X......x..X..... X......x.xx.....', fill8: 'X...x..x..x..x..' },
+      { name: 'snare', play: 'bsnare', part: 'clap', level: .46, grit: true, f: 210, hits: '....X..o.o..X... .o..X.......Xo.o', fill4: '....X..o.o..XoXx' },
+      { name: 'hat', play: 'hat', part: 'hat', level: .1, pan: .15, f: .035, hits: 'x.x.x.x.x.x.x.xo' },
+      { name: 'open hat', play: 'hat', part: 'ohat', level: .12, pan: -.15, f: .15, hits: '..x.......x.....' },
+      { name: 'cowbell', play: 'cowbell', part: 'perc', level: 0.14, pan: -.35, f: 545, hits: '..X..x....x.x... ..X..x.....x..x.', fill8: 'x.xx.xx.x.xxX.X.' },
+      { name: 'high agogo', play: 'agogo', part: 'perc', level: 0.11, pan: .45, f: 1108, hits: 'x.....x......... ........x....x..', fill4: 'x..x..x..x..x.x.' },
+      { name: 'low agogo', play: 'agogo', part: 'perc', level: 0.12, pan: .3, f: 740, hits: '...x.....x...... ...x...........x' },
+      { name: 'low timbale', play: 'timbale', part: 'perc2', level: 0.18, pan: -.5, f: 270, hits: '.......o........ ..........x.x...', fill4: '........x.x..xX.' },
+      { name: 'high timbale', play: 'timbale', part: 'perc2', level: 0.15, pan: .2, f: 405, hits: '...............o ...........x.xx.', fill4: '.........x.xx..X', fill8: 'xxoxxoxxXxxoXXXX' },
+    ],
+    chords: [[12, 15, 19], [12, 15, 19], [8, 12, 15], [10, 14, 17]], stabs: '...........x....', voice: 'rave',
+    bass: { voice: { type: 'sine', res: 0, level: 0.3, drive: 3 }, cut: 900, env: 0, decay: .1,
+      notes: '0 . . . . . . 0 . . 0 . . . . . 0 . . . . . . 0 . 12 . . . . 10 .' },
+    lead: { voice: { type: 'sawtooth', res: 17, level: .13, drive: 2.5 }, cut: 420, env: 2.6, decay: .1, sweep: 12,
+      notes: '12 . 24a . . 19s 12 . 15 . . 12 22a . . 20s . 12 . 24s 19 . . 12a . . 27s 24 . . 14 15s' },
+    form: [['intro', 4, 'hat perc lead'], ['groove', 8, 'kick clap hat bass perc lead'], ['build', 4, 'perc perc2 lead roll riser'],
+      ['drop', 16, 'kick clap hat ohat perc perc2 bass lead chords'], ['break', 8, 'perc perc2 pad lead'], ['lift', 4, 'perc clap hat lead roll riser']],
+    again: 'groove',
+  },
+  {
+    name: 'Roof Stampede', idea: 'tribal: toms, claps, shakers and tambourine', bpm: 133, swing: .12, trim: 1.52,
+    key: 'B minor', root: 35, scale: [0, 2, 3, 5, 7, 8, 10], fx: [0, 3, 5, 7, 10], // B
+    drums: {}, gate: { perc: .08, perc2: .3, hat: .06, clap: 0, chords: .1, lead: .34 },
+    kit: [
+      { name: 'kick', play: 'bkick', part: 'kick', level: .62, grit: true, hits: 'X..x......X.x... X.....x...X....x', fill8: 'X..x..x..x..x.x.' },
+      { name: 'clap', play: 'bclap', part: 'clap', level: .34, hits: '....X.......X... ....X.......X..x', fill8: '....X..x..x.X.XX' },
+      { name: 'ghost snare', play: 'bsnare', part: 'clap', level: .36, grit: true, f: 230, hits: '.......o.o.....o .o.....o.o...o..', fill4: '.........oooxxXX' },
+      { name: 'shaker', play: 'shaker', part: 'hat', level: .13, pan: .4, hits: 'ooXoooXoooXoooXo' },
+      { name: 'tambourine', play: 'tamb', part: 'ohat', level: .1, pan: -.4, f: 8600, hits: '..x...x...x..x.. ..x...x...x...xx' },
+      { name: 'high tom', play: 'tom', part: 'perc', level: 0.35, pan: -.5, f: 185, hits: '......x..x...... ..x..x..........', fill4: 'xx.x............', fill8: 'XxxX............' },
+      { name: 'mid tom', play: 'tom', part: 'perc', level: 0.39, pan: .1, f: 139, hits: '..........x.x... ........x..x....', fill4: '....xx.x........', fill8: '....XxxX........' },
+      { name: 'low tom', play: 'tom', part: 'perc', level: 0.46, pan: .5, f: 93, hits: '..............xx .............x..', fill4: '........xx.xx.x.', fill8: '........XxxXXXXX' },
+      { name: 'stick', play: 'tick', part: 'perc2', level: 0.23, pan: -.2, f: 2100, hits: 'x..x..x...x..x.. x..x..x.x...x...' },
+      { name: 'answer clap', play: 'bclap', part: 'perc2', level: 0.25, pan: .6, hits: '................ ..........x.x...' },
+    ],
+    chords: [[12, 19, 24], [12, 19, 24], [8, 15, 20], [10, 17, 22]], stabs: '..x..x..........', voice: 'rude',
+    bass: { voice: { type: 'sawtooth', res: 6, level: 0.086, drive: 4, sub: .7 }, cut: 272, env: 2, decay: .07,
+      notes: '0a 0 . . . . . . 0 0 . 3s . . 5 . 0a 0 . . . . . . 10 . 12s . . 8s 7 .' },
+    lead: { voice: { type: 'square', res: 8, level: .065 }, cut: 1600, env: 1.5, decay: .1,
+      notes: '. . . . . . . . . . . . . . . . . . . . . . . . 24a . . 27 . 26s . 22' },
+    form: [['intro', 4, 'hat perc perc2'], ['groove', 8, 'kick clap hat perc bass chords'], ['build', 4, 'perc perc2 roll riser'],
+      ['drop', 16, 'kick clap hat ohat perc perc2 bass chords lead'], ['break', 8, 'perc perc2 pad hat'], ['lift', 4, 'perc clap hat bass roll riser']],
+    again: 'groove',
+  },
+];
+</script>
+<script>
+// Music and effects. play.js calls Sound.tick(g, mode) after every step; everything else happens here.
+// Top to bottom: the engine (plays a tune and effects on any audio context), then the part that follows the game.
+// Nothing here may stop the game: a missing news item or field is simply not heard.
+'use strict';
+{
+  const TUNES = window.SoundTunes;
+  const STAGE_TUNES = 4; // the stages play the first four; the rest wait for the client's pick
+  const VEL = { X: 1, x: .72, o: .3 }; // how hard a kit hit is
+  const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }; // a hand is never exact, but the same every render
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+  // ---- the numbers to turn ----
+  const M = {
+    VOLUME: 1.1,          // everything
+    MUSIC: .8, FX: .9,   // the two against each other
+    AHEAD: .15,          // seconds notes are booked ahead: more is safer on a busy phone, less answers sooner
+    SLOW: .28,           // how much slower the tune gets in comedown land
+    MUFFLE: 380,         // and how much of the top is left there (Hz)
+    OPEN: 800, OPENS: 4.5, // the music's filter: Hz when low and tired, and how many octaves flying high adds
+    // how high (0 to 1) you must be for a part to join
+    GATE: { hat: .06, chords: .1, clap: .14, ohat: .3, lead: .34, perc: .5, lead2: .52 },
+    // the "whooooooaaaaaa" of tripping balls. The one the game uses:
+    WHOA: 'B',
+    // A: one dreamy voice. B: a little crowd, detuned and wide. C: a cat who starts with a meow.
+    // For each: its name, how loud, how much echo
+    WHOAS: { A: { name: 'Dreamer', level: .42, echo: .3 }, B: { name: 'Crowd', level: .34, echo: .28 }, C: { name: 'Puss', level: .38, echo: .24 } },
+    HUSH: .6,            // how much of the music is left under the whoa (1: don't turn it down)
+  };
+
+  // ---- the whoas ----
+  // Notes are steps in the tune's five-note effect scale: 0 is home, 3 the fifth above it, -2 the fifth below it.
+  // LONG is the whoa; SINK is the short, sinking one for the end of the trip.
+  const LONG = { // "w-oo-oh-aaah": swoop up, hang, sink; the wobble grows
+    pitch: [[0, 0], [.14, 0], [.7, 3], [1.55, 3], [2.25, 2], [2.75, -1]],
+    mouth: [[0, 'w'], [.18, 'oo'], [.5, 'oo'], [.85, 'oh'], [1.3, 'ah'], [2.75, 'ah']],
+    loud: [[0, 0], [.07, .55], [.5, .7], [1.3, 1], [2.1, .85], [2.75, 0]],
+    wobble: [[0, 0, 4.5], [.8, 8, 4.8], [1.6, 45, 5.5], [2.75, 95, 6.3]],
+  };
+  const SINK = {
+    pitch: [[0, 2], [.16, 3], [.5, 1], [1.15, -3]],
+    mouth: [[0, 'oh'], [.18, 'ah'], [.55, 'ah'], [.85, 'oh'], [1.15, 'oo']],
+    loud: [[0, 0], [.06, .8], [.35, 1], [.8, .6], [1.15, 0]],
+    wobble: [[0, 20, 5.5], [1.15, 100, 6]],
+  };
+  const PUSS = { // "mee-ow... whoooaaa-ow?"
+    pitch: [[0, 5], [.14, 7], [.42, 4], [.55, 1], [1.05, 8], [1.75, 8], [2.35, 5], [2.75, 3], [2.95, 5]],
+    mouth: [[0, 'm'], [.06, 'm'], [.13, 'ee'], [.3, 'ah'], [.46, 'oo'], [.56, 'w'], [.72, 'oo'], [1, 'oh'], [1.4, 'ah'], [2.5, 'ah'], [2.95, 'oo']],
+    loud: [[0, 0], [.04, .4], [.16, 1], [.4, .75], [.52, .2], [.64, .7], [1.4, 1], [2.3, .85], [2.75, .45], [2.86, .7], [2.95, 0]],
+    wobble: [[0, 0, 6], [.9, 15, 6], [1.6, 90, 7], [2.95, 170, 8]],
+  };
+  // A version is one or more throats: `up` moves it along the scale, `late` is when it joins, `pan` is where it stands.
+  const pair = (a, b, late = .025) => [{ cents: a }, { cents: b, late }];
+  const crowd = base => [
+    { ...base, up: 0, singers: pair(-9, 8) },
+    { ...base, up: 2, late: .07, pan: -.85, size: 1.14, v: .75, singers: pair(6, -14, .045) },
+    { ...base, up: -5, late: .13, pan: .85, size: .9, v: .85, singers: pair(12, -7, .06) },
+  ];
+  const one = (base, more) => [{ ...base, up: 0, singers: [{ cents: 0 }], size: 1.06, breath: .4, ...more }];
+  const puss = (base, up) => [{ ...base, up, singers: pair(0, 11, .012), size: 1.3, breath: .2 }];
+  const WHOA = {
+    A: { long: one(LONG), end: one(SINK) },
+    B: { long: crowd(LONG), end: crowd(SINK) },
+    C: { long: puss(PUSS, 0), end: puss(SINK, 3) },
+  };
+
+  // ---- reading a tune ----
+  const lines = new Map();
+  function words(line) { // 'a b . 12as' -> [{ semi, accent, slide } or null]
+    let w = lines.get(line);
+    if (!w) lines.set(line, w = line.notes.trim().split(/\s+/).map(s => s === '.' ? null : { semi: parseInt(s, 10), accent: s.includes('a'), slide: s.includes('s') }));
+    return w;
+  }
+  function sectionAt(tune, bar) {
+    const total = tune.form.reduce((a, s) => a + s[1], 0);
+    let skip = 0; for (const s of tune.form) { if (s[0] === tune.again) break; skip += s[1]; }
+    if (bar >= total) bar = skip + (bar - total) % (total - skip);
+    for (const [name, bars, parts] of tune.form) { if (bar < bars) return { name, bars, at: bar, parts: parts.split(' ') }; bar -= bars; }
+    return { name: 'groove', bars: 8, at: 0, parts: ['kick', 'bass'] };
+  }
+  const barOf = (tune, name) => { let b = 0; for (const s of tune.form) { if (s[0] === name) return b; b += s[1]; } return 0; };
+
+  // ---- the engine ----
+  function engine(ctx) {
+    const S = window.SoundSynth(ctx), { gain, filter, chain, make } = S;
+
+    // The way out: everything goes through a limiter and then a soft ceiling, so nothing can clip.
+    const master = gain(M.VOLUME);
+    const limit = make('createDynamicsCompressor', { threshold: -10, knee: 6, ratio: 20, attack: .002, release: .12 });
+    const ceiling = make('createWaveShaper', { curve: S.curve(x => Math.abs(x) < .6 ? x : Math.sign(x) * (.6 + .3 * Math.tanh((Math.abs(x) - .6) / .3)), 4096) });
+    chain(master, limit, gain(.86), ceiling, ctx.destination); // the limiter turns itself up a little; this takes it back
+    const deepLP = filter('lowpass', 18000); deepLP.connect(master);
+    const music = gain(M.MUSIC, deepLP), drums = gain(1, music), open = filter('lowpass', 8000, 1); open.connect(music);
+    const duck = gain(1, open), fx = gain(M.FX, master);
+    const hush = gain(1, deepLP); music.disconnect(); music.connect(hush); // turned down a little under the whoa
+    // the whoa's own echo, one side and then the other
+    const side = (p, to) => { const n = ctx.createStereoPanner ? make('createStereoPanner', { pan: p }) : gain(1); n.connect(to); return n; };
+    const far = gain(1), leftWait = make('createDelay', { delayTime: .25 }), rightWait = make('createDelay', { delayTime: .25 }), farDull = filter('lowpass', 2600), again = gain(.3);
+    chain(far, farDull, leftWait, side(-.9, fx)); chain(leftWait, rightWait, side(.9, fx)); chain(rightWait, again, leftWait);
+    // an echo for the dub chords
+    const echo = make('createDelay', { delayTime: .375 }), back = gain(.46), dull = filter('lowpass', 1900), send = gain(1, echo);
+    chain(echo, dull, back, echo); dull.connect(duck);
+    const dubOut = gain(1, duck); dubOut.connect(send);
+
+    const want = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0 };
+    let lanes = [], crunch = null, tune = -1, T = null, voices = null, bar = 0, n = 0, next = 0, going = false;
+    let heat = .35, gapped = false, gapBars = 0, dropAt = 0, regroove = false, lastPill = 0;
+    const set = {}; // what the filters were last told
+
+    function use(i, t) {
+      if (voices) for (const v of Object.values(voices)) { v.off(t); setTimeout(v.stop, 2000); }
+      tune = i; T = TUNES[i % TUNES.length]; voices = {};
+      lanes = (T.kit || []).map(l => { // each kit line stands in its own place; `grit` ones are overdriven
+        const to = l.grit ? gritty() : drums, out = l.pan ? side(l.pan, to) : to;
+        const clean = s => s === undefined ? s : s.replace(/ /g, '');
+        return { ...l, out, hits: clean(l.hits), fill4: clean(l.fill4), fill8: clean(l.fill8) };
+      });
+      for (const name of ['bass', 'lead', 'lead2']) if (T[name]) voices[name] = S.line(name === 'bass' ? gain(1, duck) : send2(name === 'lead2' ? .35 : .2), T[name].voice);
+      echo.delayTime.setValueAtTime(60 / T.bpm * .75, t);
+      music.gain.setValueAtTime(M.MUSIC * (T.trim || 1), t);
+    }
+    function gritty() { // one overdrive for the whole break, made the first time a tune asks for it
+      if (!crunch) { crunch = gain(1.5); chain(crunch, make('createWaveShaper', { curve: S.curve(x => Math.tanh(x * 1.8)) }), gain(.7), drums); }
+      return crunch;
+    }
+    function send2(amount) { const g = gain(1, duck); g.connect(gain(amount, send)); return g; } // a line with a little echo
+
+    const api = {
+      want, ctx, log: null, // tests set log to [] and get every booked note
+      set(w) { Object.assign(want, w); },
+      start(at = ctx.currentTime + .06) { if (going) return; going = true; next = at; n = 0; if (tune < 0) { use(want.tune, at); bar = 0; heat = want.heat; } },
+      stop() { going = false; if (voices) for (const v of Object.values(voices)) v.off(ctx.currentTime); },
+      // from the top of a section, at once: for the start of a run and for the listening page
+      jump(section = 'groove', i = want.tune) {
+        const t = ctx.currentTime + .05; if (i !== tune) use(i, t); want.tune = i;
+        bar = barOf(T, section); n = 0; next = Math.max(t, ctx.currentTime + .05); dropAt = 0; gapped = false; regroove = false; heat = want.heat;
+      },
+      pump(upto = ctx.currentTime + M.AHEAD) {
+        if (!going) return;
+        const now = ctx.currentTime;
+        shape(now);
+        if (next < now - .02) { const d = step(); const miss = Math.ceil((now - next) / d); next += miss * d; n = (n + miss) % 16; } // woke up late: stay on the grid
+        while (next < upto) { play(next); next += step(); if (++n === 16) { n = 0; bar++; if (gapped) gapBars++; } }
+      },
+      event,
+      // one whoa by itself, music or no music: for the listening page and the tests
+      whoa(which = M.WHOA, part = 'long', at = ctx.currentTime + .03) { whoa(at, which, part); },
+    };
+
+    const step = () => 60 / (T.bpm * (1 - M.SLOW * want.deep)) / 4;
+    // filters and levels follow the thumb at once
+    function tell(name, param, value, now, tau) { if (set[name] === undefined || Math.abs(set[name] - value) > Math.abs(value) * .02) { set[name] = value; param.setTargetAtTime(value, now, tau); } }
+    function shape(now) {
+      const trip = want.trip;
+      let cut = M.OPEN * Math.pow(2, M.OPENS * clamp(want.heat + .12 * want.loops));
+      if (trip) cut = dropAt ? 3000 : trip.balls >= 3 ? 18000 : trip.balls === 2 ? 6000 : 2200;
+      if (want.gap) cut = Math.min(9000, 900 * Math.pow(1.5, gapBars + n / 16));
+      tell('cut', open.frequency, cut, now, .09);
+      tell('deep', deepLP.frequency, 18000 * Math.pow(M.MUFFLE / 18000, want.deep), now, .25);
+      tell('drums', drums.gain, 1 - .35 * want.deep, now, .2);
+    }
+
+    const midi = semi => T.root + semi;
+    function note(part, t, m) { if (api.log) api.log.push({ part, t, midi: m, tune }); }
+
+    function play(t) {
+      const beat = n % 4 === 0, d = step();
+      let crashed = false;
+      if (beat) { // changes of shape land on the beat
+        heat = want.heat;
+        if (want.tune !== tune && !want.gap) { use(want.tune, t); bar = barOf(T, 'drop'); n = 0; dropAt = 0; crashed = true; S.crash(t, drums, .22); }
+        if (dropAt && t >= dropAt - .01) { dropAt = 0; bar = barOf(T, 'drop'); n = 0; crashed = true; S.crash(t, drums, .3); note('drop', t); }
+        else if (regroove && !want.trip) { bar = barOf(T, 'groove'); n = 0; }
+        regroove = false;
+        if (want.gap !== gapped) { gapped = want.gap; gapBars = 0; }
+      }
+      const sec = sectionAt(T, bar), trip = want.trip, deep = want.deep;
+      const at = t + (n % 2 ? d * (T.swing || 0) : 0);
+      let parts = sec.parts, h = heat;
+      const rising = dropAt && (trip || !gapped);
+      if (gapped) parts = ['pulse', 'pad'];
+      else if (rising) parts = ['roll', 'chords'];
+      else if (trip) { h = 1; parts = ['kick', 'hat', 'bass', 'chords'].concat(trip.balls > 1 ? ['clap', 'lead', 'perc'] : [], trip.balls > 2 ? ['ohat', 'lead2'] : []); if (T.kit) parts = parts.concat('clap', 'perc', trip.balls > 1 ? ['perc2'] : []); }
+      const on = p => parts.includes(p) && h >= (T.gate && T.gate[p] !== undefined ? T.gate[p] : M.GATE[p] || 0);
+      const D = T.drums, hitAt = p => { const c = D[p] && D[p][n]; return c === 'x' ? 1 : c === 'o' ? .45 : 0; };
+      const soft = .55 + .45 * h;
+      let v;
+
+      if (on('kick') && (v = hitAt('kick'))) { S.kick(t, drums, .82 * v * (1 - .2 * deep), 48 - 8 * deep); duck.gain.setTargetAtTime(.38, t, .006); duck.gain.setTargetAtTime(1, t + .06, .075); note('kick', t); }
+      if (on('clap') && (v = hitAt('clap'))) S.clap(at, drums, .55 * v * soft);
+      if (on('hat') && (v = hitAt('hat'))) S.hat(at, drums, .13 * v * soft, .035);
+      if (on('ohat') && (v = hitAt('ohat'))) S.hat(at, drums, .2 * v * soft, .17);
+      if (on('perc') && (v = hitAt('perc'))) S.rim(at, drums, .075 * v, midi(36 + T.fx[3]));
+
+      // the breakbeat tracks: as many drum lines as they like, with fills, and a breath before the drop
+      if (T.kit) {
+        const i = bar * 16 + n, hole = sec.name === 'build' && sec.at === sec.bars - 1 && n >= 14;
+        if (!hole) lanes.forEach((l, k) => {
+          if (!on(l.part)) return;
+          let s = l.hits, j = i % s.length;
+          if (l.fill8 !== undefined && sec.at % 8 === 7) { s = l.fill8; j = n; } else if (l.fill4 !== undefined && sec.at % 4 === 3) { s = l.fill4; j = n; }
+          const hard = VEL[s[j]]; if (!hard) return;
+          const isKick = l.part === 'kick', when = isKick ? t : Math.max(0, at + (rnd(i, k) - .5) * .009);
+          S[l.play](when, l.out, hard * l.level * (isKick ? 1 - .2 * deep : (.84 + .32 * rnd(i + 7, k)) * soft), l.f);
+          if (isKick) { duck.gain.setTargetAtTime(.38, t, .006); duck.gain.setTargetAtTime(1, t + .06, .075); note('kick', t); }
+          else if (api.log) api.log.push({ part: 'drum', voice: l.name, t: when, hard, tune });
+        });
+        if (!crashed && n === 0 && sec.name === 'drop' && sec.at === 0 && !trip && !gapped) S.crash(t, drums, .24);
+      }
+
+      // the climb: before a drop, and with each loop you have
+      const building = parts.includes('roll'), loops = trip || gapped ? 0 : want.loops;
+      if (building || loops) {
+        const through = building ? (sec.at + n / 16) / sec.bars : 0;
+        const every = rising ? 1 : building ? (through < .5 ? 4 : through < .75 ? 2 : 1) : loops > 1 ? 1 : 2;
+        if (n % every === 0) (T.kit ? S.bsnare : S.snare)(at, drums, (building ? .08 + .16 * through : .05 * loops) * (n % 4 ? .7 : 1));
+      }
+      if (n === 0 && !rising && (parts.includes('riser') && sec.at === Math.max(0, sec.bars - 2) || loops))
+        S.sweep(t, fx, d * (loops ? 16 : 32), 300 + 500 * loops, loops ? 1800 + 2200 * loops : 7000, loops ? .025 + .02 * loops : .07, true);
+
+      const chord = T.chords[bar % T.chords.length];
+      // the jump: no drums, a held chord, a bass beating like a heart, a rise that climbs the longer it lasts
+      if (parts.includes('pulse')) {
+        if (n % 8 === 0 || n % 8 === 2) { S.kick(t, open, n % 8 ? .22 : .36, 42); note('pulse', t); }
+        if (n % 2 === 0) { const m = midi(12); voices.bass.note(t, m, d * .8, 160 + 90 * gapBars, 1.2, .05, false, false); note('bass', t, m); }
+        if (n === 0) {
+          const ms = chord.map(s => midi(s)); S.pad(t, duck, ms, d * 16, .035, 1200 + 500 * gapBars); ms.forEach(m => note('pad', t, m));
+          S.sweep(t, fx, d * 16, 250 * Math.pow(1.4, Math.min(gapBars, 5)), 900 * Math.pow(1.5, Math.min(gapBars, 5)), .06, true, 4);
+        }
+      }
+      if (on('chords') && T.stabs[n] === 'x') {
+        const ms = chord.map(s => midi(s) - 2 * deep), bright = clamp(h + .15);
+        if (T.voice === 'keys') S.keys(at, duck, ms, d * 5, .1, bright);
+        else if (T.voice === 'rude') S.rude(at, dubOut, ms, d * 1.5, .075, 900 + 2600 * h);
+        else if (T.voice === 'dub') S.stab(at, dubOut, ms, d * 2.6, .06, 400 + 1600 * h, 7);
+        else S.stab(at, dubOut, ms, d * 2, .045, 900 + 2600 * h, 5);
+        ms.forEach(m => note('chords', at, m));
+      }
+      // tripping: quick high notes running up the chord, the one thing only a trip has
+      if (trip && !rising && !gapped && trip.balls > 1) { const m = midi(chord[n % chord.length]) + (n % 8 < 4 ? 12 : 24); S.tone(at, dubOut, m, d * .9, .026, 'triangle'); note('chords', at, m); if (n === 0 && bar % 4 === 0) S.crash(t, drums, .14); }
+      if (on('pad') && n === 0) { const ms = chord.map(s => midi(s) - 2 * deep); S.pad(t, duck, ms, d * 16, .03); ms.forEach(m => note('pad', t, m)); }
+
+      const i = bar * 16 + n;
+      for (const name of ['bass', 'lead', 'lead2']) {
+        const L = T[name]; if (!L || !on(name)) continue;
+        const w = words(L), x = w[i % w.length]; if (!x) continue;
+        const after = w[(i + 1) % w.length], held = after && after.slide;
+        const wobble = L.sweep ? Math.pow(2, .8 * Math.sin((i / 16 / L.sweep) * 2 * Math.PI - 1.2)) : 1;
+        const cut = L.cut * wobble * (.55 + .9 * h) * (1 - .6 * deep);
+        const m = midi(x.semi);
+        voices[name].note(at, m, d * (held ? 1.3 : name === 'bass' ? .9 : .6), cut, L.env * (.5 + .6 * h), L.decay, x.accent, x.slide, -200 * deep);
+        note(name, at, m);
+      }
+    }
+
+    // ---- effects, all in the key of the tune playing ----
+    const deg = (i, oct) => { const s = T.fx; return T.root + 12 * (oct + Math.floor(i / s.length)) + s[((i % s.length) + s.length) % s.length]; };
+    const soon = t => { let u = next; const d = step(); while (u - d > t) u -= d; return going && u - t < d ? u : t; }; // the next 16th
+    const beatAfter = t => { let u = next, k = n; const d = step(); while (k % 4 || u < t) { u += d; k++; } return u; };
+    function tone(t, m, dur, v, type, to, a) { S.tone(t, fx, m, dur, v, type, to, a); note('fx', t, m); }
+    function meow(t, path, dur, v) { S.meow(t, fx, path, dur, v); path.forEach(m => note('fx', t, m)); }
+    function chordFx(t, degrees, oct, dur, v, cut) { const ms = degrees.map(i => deg(i, oct)); S.stab(t, fx, ms, dur, v, cut, 5); ms.forEach(m => note('fx', t, m)); }
+    const arp = (t, list, oct, gap, dur, v, type) => list.forEach((i, k) => tone(t + k * gap, deg(i, oct), dur, v, type));
+
+    // The whoa. Its home note is the tune's key, in a comfortable singing octave.
+    function whoa(t, which, part) {
+      const name = WHOA[which] ? which : 'B', how = M.WHOAS[name], key = T || TUNES[want.tune % TUNES.length];
+      const s = key.fx, home = key.root + 12 * Math.round((57 - key.root) / 12);
+      const step = i => home + 12 * Math.floor(i / s.length) + s[((i % s.length) + s.length) % s.length];
+      const beat = 60 / key.bpm;
+      leftWait.delayTime.setValueAtTime(beat / 2, t); rightWait.delayTime.setValueAtTime(beat / 4, t);
+      let length = 0;
+      for (const th of WHOA[name][part]) {
+        const late = th.late || 0, at = t + late, out = side(th.pan || 0, fx); out.connect(gain(how.echo, far));
+        const pitch = th.pitch.map(([x, i]) => [x, step(i + th.up)]);
+        S.throat(at, out, { ...th, pitch, v: how.level * (th.v || 1) });
+        pitch.forEach(([x, m]) => note('fx', at + x, m));
+        length = Math.max(length, late + th.loud[th.loud.length - 1][0]);
+      }
+      hush.gain.cancelScheduledValues(t); hush.gain.setTargetAtTime(M.HUSH, t, .06); hush.gain.setTargetAtTime(1, t + length * .75, .25);
+    }
+
+    const EFFECTS = {
+      pill(t, { streak = 1 } = {}) {
+        if (t - lastPill < .05) return; lastPill = t;
+        const i = Math.min(12, streak - 1);
+        tone(t, deg(i, 3), .13, .085); tone(t, deg(i, 4), .06, .022, 'triangle');
+      },
+      tablet(t) { tone(t, deg(2, 3), .16, .1, 'organ'); tone(t + .07, deg(5, 3), .24, .1, 'organ'); },
+      boost(t) { arp(t, [0, 2, 4, 5, 7, 9], 3, .045, .2, .085, 'triangle'); S.sweep(t, fx, .45, 700, 6000, .09, true); S.purr(t + .1, fx, deg(0, 2), .6, .2); },
+      loop(t, { count = 1 } = {}) { // each bigger than the last
+        const k = clamp(count, 1, 3);
+        chordFx(soon(t), [0, 2, 4, 5].slice(0, k + 1), 2, .22 + .14 * k, .045 + .012 * k, 1400 + 900 * k);
+        arp(soon(t), [0, 2, 4, 5, 7, 9, 10].slice(0, 1 + 2 * k), 3, .04, .18 + .04 * k, .07, 'triangle');
+        S.sweep(t, fx, .18 + .12 * k, 500, 1500 + 2000 * k, .05 + .03 * k, true);
+        if (k === 3) S.crash(soon(t), fx, .14);
+      },
+      lost(t) { tone(t, deg(2, 2), .18, .09, 'triangle'); tone(t + .14, deg(1, 2), .3, .09, 'triangle', deg(0, 1)); meow(t + .25, [deg(2, 2), deg(1, 2), deg(0, 2)], .45, .09); },
+      trip(t, { until = t + .5 } = {}) { S.sweep(t, fx, Math.max(.3, until - t), 250, 9000, .2, true, 2); arp(t, [0, 2, 4, 5, 7, 9, 10, 12], 2, Math.max(.3, until - t) / 8, .14, .07, 'square'); },
+      throw(t) { S.sweep(t, fx, .35, 500, 5000, .05, false, 1.5); whoa(t, M.WHOA, 'long'); },
+      ball(t, { balls = 1 } = {}) { tone(t, deg(2 * balls + 1, 3), .14, .15, 'sine', deg(2 * balls + 1, 2), .001); S.snare(t, fx, .1); },
+      end(t) { whoa(t, M.WHOA, 'end'); S.purr(t + 1, fx, deg(0, 2), .9, .14); },
+      score(t) { const u = soon(t); arp(u, [0, 2, 4, 5, 7, 9, 10, 12], 3, .055, .25, .09, 'organ'); chordFx(u + .44, [0, 2, 4], 2, .5, .06, 3000); meow(u + .5, [deg(2, 2), deg(0, 3)], .35, .1); },
+      gap(t) { S.sweep(t, fx, .9, 300, 5000, .1, true); tone(t, deg(0, 2), .5, .12, 'sine', deg(0, 1)); meow(t + .15, [deg(0, 2), deg(0, 2), deg(2, 2)], .4, .11); },
+      crossed(t) { const u = soon(t); S.crash(u, fx, .22); chordFx(u, [0, 2, 4, 5], 2, .8, .06, 3500); meow(u + .1, [deg(1, 2), deg(4, 2), deg(0, 3), deg(4, 2)], .6, .16); },
+      stage(t) { const u = soon(t), d = step(); chordFx(u, [0, 2, 4], 2, .25, .06, 2500); chordFx(u + d * 3, [1, 3, 5], 2, .25, .06, 3000); chordFx(u + d * 6, [2, 4, 7], 2, .9, .065, 3500); arp(u + d * 6, [5, 7, 9, 10], 3, .07, .3, .06, 'organ'); S.purr(u + d * 8, fx, deg(0, 2), 1.2, .2); },
+      landed(t) { S.kick(t, fx, .6, 34); S.sweep(t, fx, .5, 2500, 150, .14, false, 1); tone(t, deg(0, 2), .7, .11, 'triangle', deg(0, 0)); meow(t + .45, [deg(1, 2), deg(2, 2), deg(0, 1)], .5, .12); },
+      start(t) { tone(t, deg(0, 3), .1, .07, 'triangle'); meow(t, [deg(0, 2), deg(1, 2), deg(3, 2)], .24, .13); },
+    };
+    function event(name, info = {}) {
+      if (!going) return;
+      const t = ctx.currentTime + .005;
+      if (name === 'trip') { dropAt = beatAfter(t + .35); info = { until: dropAt }; }
+      if (name === 'crossed') dropAt = beatAfter(t + .03);
+      if (name === 'end') regroove = true;
+      if (name === 'start' || name === 'landed') dropAt = 0;
+      if (EFFECTS[name]) EFFECTS[name](t, info);
+    }
+    return api;
+  }
+
+  // ---- following the game ----
+  const KEY = 'pussybird-muted';
+  let muted = false; try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  let ctx = null, E = null, timer = 0, button = null;
+  const now = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0 };
+  const was = { mode: 'ready', game: null, gap: false, stage: 0 }, said = {};
+
+  function say(name, info) {
+    if (!E || muted || ctx.state !== 'running') return;
+    if (name !== 'pill' && name !== 'tablet' && name !== 'ball' && name !== 'loop') { // the same moment can be told twice: say it once
+      const t = ctx.currentTime; if (said[name] !== undefined && t - said[name] < .4) return; said[name] = t;
+    }
+    E.event(name, info);
+  }
+
+  function follow(g, mode) {
+    const F = window.Flight, c = g.cat;
+    // how high and how full of energy: 0 heavy eyes, 1 flying
+    const h = clamp((.6 * c.y + .4 * (F ? F.energy(c) : c.y) - 220) / 1300);
+    now.heat = mode === 'ready' ? .3 : h;
+    now.deep = mode === 'over' ? 1 : c.y < 0 && F ? clamp(c.y / F.N.GROUND) : 0;
+    now.gap = mode !== 'over' && !!g.gap;
+    now.loops = mode === 'fly' ? g.loops || 0 : 0;
+    now.trip = mode === 'fly' && g.trip ? { balls: g.trip.balls } : null;
+    now.tune = (g.stage || 0) % STAGE_TUNES;
+    if (E) E.set(now);
+
+    if (mode === 'fly' && (was.mode === 'ready' || was.mode === 'over' || g !== was.game)) {
+      if (E && was.mode === 'over') E.jump('groove');
+      say('start'); was.gap = false; was.stage = g.stage || 0;
+    }
+    if (mode === 'fly' || was.mode === 'fly') { // news is only new while flying
+      const news = g.news || [], ate = g.ate || [], has = x => news.includes(x);
+      if (has('tablet')) say('tablet');
+      for (const p of ate) { if (p.big) say('boost'); else if (!has('tablet')) say('pill', { streak: p.streak }); }
+      if (!ate.length) { if (has('boost')) say('boost'); else if (has('pill')) say('pill', { streak: g.streak }); }
+      if (has('loop')) say('loop', { count: g.trip ? 3 : g.loops });
+      for (const x of ['lost', 'trip', 'throw', 'end', 'stage', 'score']) if (has(x)) say(x);
+      if (has('ball') && g.trip) say('ball', { balls: g.trip.balls });
+      if (has('gap') || (g.gap && !was.gap)) say('gap');
+      if (mode !== 'over' && (has('crossed') || (was.gap && !g.gap))) say('crossed');
+      if (!has('stage') && (g.stage || 0) > was.stage) say('stage');
+      if ((g.scored || []).some(x => x.big || x.what === 'streak')) say('score'); // a big loop, or ten in a row
+      if (has('landed') || (mode === 'over' && was.mode !== 'over')) say('landed');
+      was.gap = !!g.gap; was.stage = g.stage || 0;
+    }
+    was.mode = mode; was.game = g;
+  }
+
+  function wake() {
+    if (muted || document.hidden) return;
+    if (!ctx) {
+      const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+      ctx = new A({ latencyHint: 'interactive' });
+      E = engine(ctx); E.set(now);
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    E.start();
+    if (!timer) { timer = setInterval(() => E.pump(), 25); E.pump(); }
+  }
+  function sleep() {
+    clearInterval(timer); timer = 0;
+    if (ctx) { E.stop(); ctx.suspend().catch(() => {}); }
+  }
+  function mute(on) {
+    muted = on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+    draw();
+    if (on) sleep(); else wake();
+  }
+  const draw = () => {
+    if (!button) return;
+    button.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); button.setAttribute('aria-pressed', muted);
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="#fbf6e6" stroke="#fbf6e6" stroke-width="2" stroke-linecap="round"><path d="M4 9h3l5-4v14l-5-4H4z" stroke-linejoin="round"/>' +
+      (muted ? '<path fill="none" d="M15.5 9l6 6M21.5 9l-6 6"/>' : '<path fill="none" d="M15.5 9.5q2 2.5 0 5M18.5 7q4 5 0 10"/>') + '</svg>';
+  };
+
+  // Only in the game itself: the button, the touch that starts the sound, and sleeping when the page is hidden.
+  function attach() {
+    button = document.createElement('button'); button.id = 'mute';
+    button.style.cssText = 'position:fixed;z-index:10;left:calc(8px + env(safe-area-inset-left));top:calc(8px + env(safe-area-inset-top));width:34px;height:34px;padding:0;border:0;border-radius:17px;background:rgba(26,18,28,.6);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-tap-highlight-color:transparent';
+    button.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); mute(!muted); });
+    document.body.appendChild(button); draw();
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'keydown']) addEventListener(type, e => { if (e.target !== button) wake(); }, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sleep(); else if (ctx) wake(); });
+    addEventListener('pagehide', sleep);
+    addEventListener('pageshow', () => { if (ctx) wake(); });
+  }
+  if (document.getElementById('game')) attach();
+
+  let broken = 0;
+  window.Sound = {
+    tick(g, mode) { if (broken > 20) return; try { follow(g, mode); } catch (e) { broken++; console.warn('sound:', e); } },
+    mute, engine, numbers: M,
+    get state() { return { muted, context: ctx && ctx.state, engine: E }; },
+  };
+}
+</script>
+<script>
+// The page, the same for every look: thumb in, time, camera. Flight rules and numbers are in flight.js; everything drawn is in the look's own folder (Look).
+'use strict';
+{
+  const F = window.Flight, N = F.N, { STAGES, MISSED } = window.Stages;
+  const canvas = document.getElementById('game'), d = canvas.getContext('2d', { alpha: false });
+  const VIEW = 720;        // units across the screen
+  const END_WAIT = .5;     // seconds after landing before a tap counts, so a falling thumb doesn't skip the end
+  const SUM_WAIT = 2.1;    // seconds before the summary can be tapped away ...
+  const SUM_QUIET = .6;    // ... and the thumb must have been off the glass this long, so flying on by habit never skips it
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  let W = 1, H = 1, S = 1, mode = 'ready', seed = Date.now() % 1e6, g = F.create(seed, clamp((+(/stage-(\d+)/.exec(location.hash) || [])[1] || 1) - 1, 0, STAGES.length - 1)); // #stage-3 opens on stage 3
+  let sumOpen = false, quiet = 0; // the summary may be tapped; how long the thumb has been up
+  let hold = false, left = 0, ended = 0, clock = 0, shift = 0, lively = 1, shownLevel = 0, levelPop = 0;
+  const q = {}, look = window.Look(q); // q: what the look may read, filled in before every picture
+  let lean = 0, flip = 1, nose = 0, turn = 0, ate = 0, before = { x: g.cat.x, y: g.cat.y };
+  const cam = { x: 0, y: 0, vx: N.START_SPEED }, trail = [], pops = [];
+  let madeFor = '', dots = 1, finest = 2; // finest: screen dots drawn for one page pixel
+
+  function resize() {
+    const k = dots = Math.min(finest, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight; canvas.width = Math.round(W * k); canvas.height = Math.round(H * k);
+    d.setTransform(k, 0, 0, k, 0, 0); d.imageSmoothingEnabled = false; // pictures are made dot for dot; copying them plainly is much faster
+    S = Math.min(W / VIEW, H / 900);
+    const size = (S * k).toFixed(3);
+    if (size !== madeFor) { madeFor = size; look.size(S * k, S); setTimeout(look.ready, 120); }
+  }
+  addEventListener('resize', resize); resize();
+  const low = () => N.GROUND - 110 + H / S / 2; // the camera never looks far under the floor
+  cam.y = Math.max(low(), g.cat.y); cam.x = g.cat.x;
+
+  // ---- the thumb ----
+  const fingers = new Set();
+  function press(x = -1, y = -1) {
+    if (mode === 'sum') { if (sumOpen) { hold = true; next(); } return; }
+    const pick = x >= 0 && look.pick && (mode === 'ready' || mode === 'over' && ended > END_WAIT) ? look.pick(x, y) : -1; // the small row of stages, to look around
+    if (pick >= 0) return begin(false, pick, 0);
+    hold = true;
+    if (mode === 'ready') { if (look.loaded()) begin(true, g.stage, 0); }
+    else if (mode === 'over' && ended > END_WAIT) MISSED === 'first' ? begin(false, 0, 0) : begin(false, g.stage, g.total);
+  }
+  const next = () => begin(false, (g.stage + 1) % STAGES.length, g.total + g.score); // after the last stage the night starts over and the score goes on
+  function begin(carryOn, stage, total) {
+    const old = g.cat;
+    g = F.create(++seed, stage, total); sumOpen = false;
+    if (carryOn) { g.cat.y = old.y; g.cat.vx = old.vx; g.cat.vy = old.vy; shift += old.x; cam.x -= old.x; for (const t of trail) t.x -= old.x; }
+    else { shift = 0; trail.length = 0; cam.x = 0; cam.vx = N.START_SPEED; cam.y = Math.max(low(), g.cat.y); nose = 0; look.fresh(); }
+    before = { x: g.cat.x, y: g.cat.y };
+    pops.length = 0; share(); look.begin(); mode = 'fly'; lively = 1; shownLevel = 0; levelPop = 0;
+  }
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); fingers.add(e.pointerId); press(e.clientX, e.clientY); });
+  const lift = e => { fingers.delete(e.pointerId); hold = fingers.size > 0; };
+  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+  const drop = () => { fingers.clear(); hold = false; last = 0; };
+  addEventListener('blur', drop); document.addEventListener('visibilitychange', drop);
+  addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); } });
+  addEventListener('keyup', e => { if (e.code === 'Space') hold = false; });
+
+  // ---- time ----
+  const news = list => { if (look.news) { share(); look.news(list, g); } };
+  let rest = 1.2, demo = false; // before the first touch the cat flies by itself, and a ring shows what the thumb does
+  function tick() {
+    const c = g.cat; before.x = c.x; before.y = c.y;
+    if (mode === 'ready') {
+      // It shows the one thing to know: hold all the way round, three times. Each round gives a ball; then it glides a little and starts over.
+      const was = Math.atan2(c.vy, c.vx);
+      rest -= N.STEP;
+      c.y += (N.START_HEIGHT - c.y) * .9 * N.STEP; // and never sinks
+      if (rest > 0) demo = rest < 2.2 && (c.y < N.START_HEIGHT - 90 || c.vy < -150) && c.vy < 120;
+      else demo = rest < -.3;
+      F.move(c, demo, N.STEP);
+      const now = Math.atan2(c.vy, c.vx);
+      g.spin = rest > 0 ? 0 : Math.max(0, g.spin + Math.atan2(Math.sin(now - was), Math.cos(now - was)) / N.LOOP);
+      if (g.spin >= 1) { g.spin = 0; rest = 0; g.loops++; g.grace = 1; news(['loop']); }
+      if (g.loops === N.LOOPS) { if (rest <= 0) rest = 2.6; if (rest < 1.6) { g.loops = 0; news(['shown']); } }
+      const k = N.START_SPEED / F.speed(c); c.vx *= k; c.vy *= k;
+    } else if (mode === 'fly') {
+      F.step(g, hold);
+      for (const p of g.ate) { ate = Math.max(ate, p.big ? 2 : 1); pops.push({ x: p.x, y: p.y, big: p.big, streak: p.streak, t: 0 }); if (navigator.vibrate) navigator.vibrate(p.big ? 40 : 6 + Math.min(10, p.streak)); }
+      if (g.news.length || g.scored.length) { news(g.news); if (navigator.vibrate) { if (g.news.includes('crossed')) navigator.vibrate([60, 40, 60, 40, 120]); if (g.news.includes('throw')) navigator.vibrate([40, 30, 90]); else if (g.news.includes('loop')) navigator.vibrate(20 + 20 * g.loops); } }
+      if (g.best > shownLevel) { shownLevel = g.best; levelPop = 1; }
+      if (g.over) { mode = 'over'; ended = 0; flip = Math.cos(nose) < 0 ? -1 : 1; share(); look.land(c); }
+      else if (g.done) { if (look.summary) { mode = 'sum'; ended = quiet = 0; share(); look.summary(g); } else next(); }
+    }
+    if (window.Sound) window.Sound.tick(g, mode); // music and effects (sound/); the game runs the same without it
+    if (mode !== 'fly') g.news.length = g.scored.length = 0; // told once
+  }
+
+  // A phone that can't keep up gets a slightly coarser picture, never a slower game.
+  const pace = { n: 0, sum: 0 };
+  function keepUp(ms) {
+    if (ms > 120 || document.hidden) return;
+    pace.n++; pace.sum += ms;
+    if (pace.n < 40) return;
+    const slow = pace.sum / pace.n;
+    if (slow > 20 && dots > 1.25 || slow > 23 && dots > 1) { finest = dots > 1.5 ? 1.5 : dots > 1.25 ? 1.25 : 1; resize(); look.ready(); } // 1 dot: only when clearly too slow
+    pace.n = pace.sum = 0;
+  }
+
+  let last = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (last) keepUp(now - last);
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now;
+    clock += dt; left += dt;
+    while (left >= N.STEP) { tick(); left -= N.STEP; }
+    if (mode === 'over' || mode === 'sum') ended += dt;
+    if (mode === 'sum') { quiet = fingers.size || hold ? 0 : quiet + dt; if (ended > SUM_WAIT && quiet > SUM_QUIET) sumOpen = true; }
+    const c = g.cat, a = mode === 'over' ? 1 : left / N.STEP;
+    const x = before.x + (c.x - before.x) * a, y = before.y + (c.y - before.y) * a;
+    // The nose points where the cat is going, and takes a moment to swing round when it stalls. Landed, it lies on its belly.
+    const aim = mode === 'over' ? (flip < 0 ? Math.PI : 0) : Math.atan2(c.vy, c.vx), off = Math.atan2(Math.sin(aim - nose), Math.cos(aim - nose));
+    const swing = mode === 'over' ? off : off * (1 - Math.exp(-dt * 22));
+    nose += swing; if (dt) turn += (swing / dt - turn) * (1 - Math.exp(-dt * 20));
+    const v = mode === 'over' ? 0 : F.speed(c);
+    lively += (clamp((F.energy(c) - 50) / 550, 0, 1) - lively) * (1 - Math.exp(-dt * 2));
+    share(); look.cat(dt, { nose, turn, v, hold: pressed(), worn: mode === 'fly' ? 1 - F.wings(c.held) : 0, lively: mode === 'ready' ? 1 : lively, ate, near: mode === 'fly' && near(c), loops: g.loops, spin: g.spin, trip: mode === 'fly' ? g.trip : null, streak: g.streak, land: mode === 'over' ? ended : -1, dance: mode === 'sum' ? ended : -1 });
+    ate = 0;
+    // The camera keeps a steady pace, so a loop looks like a loop.
+    cam.vx += ((mode === 'over' ? 0 : c.vx) - cam.vx) * (1 - Math.exp(-dt * 1.3));
+    // Going round, the cat moves nearer the middle, so the whole loop and its count stay in sight.
+    lean += ((mode !== 'over' && (g.trip || g.loops || g.spin > .25) ? 1 : 0) - lean) * (1 - Math.exp(-dt * 2.5));
+    const mid = x - 110 * lean; cam.x += cam.vx * dt; cam.x += (mid - cam.x) * (1 - Math.exp(-dt * 1.8));
+    cam.x = clamp(cam.x, x - 200 - 60 * lean, x + 90 - 130 * lean);
+    cam.y += (Math.max(low(), y + clamp(c.vy * .25, -140, 140)) - cam.y) * (1 - Math.exp(-dt * (g.trip ? 4.5 : 3.2)));
+    look.move(dt);
+    if (dt) { trail.push({ x, y }); if (trail.length > 84) trail.shift(); }
+    levelPop = Math.max(0, levelPop - dt * 1.1);
+    for (const p of pops) p.t += dt * 2.6;
+    while (pops.length && pops[0].t >= 1) pops.shift();
+    share(); look.draw(x, y, v);
+  }
+  const pressed = () => mode === 'ready' ? demo : hold && mode === 'fly';
+
+  const near = c => { const q = Math.cos(nose), r = Math.sin(nose); return g.pills.some(p => { const x = p.x - c.x, y = p.y - c.y, f = x * q + y * r; return f > 0 && f < 150 && Math.abs(y * q - x * r) < 50; }); };
+  const sx = x => (x - cam.x) * S + W * .27, sy = y => H / 2 - (y - cam.y) * S;
+  const share = () => Object.assign(q, { d, N, F, W, H, S, dots, mode, g, seed, hold, ended, sumOpen, SUM_WAIT, clock, demo, shift, levelPop, nose, flip, lively, cam, trail, pops, sx, sy, END_WAIT });
+
+  window.flying = { get state() { return { mode, hold, lively, game: g, sumOpen, ended }; }, press: on => { if (on) press(); else hold = false; } }; // for the tests
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
