@@ -35,6 +35,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
 </head>
 <body>
 <div id="stage"><canvas id="game" role="img" aria-label="Hold the button on the right to fly up. Let go to fall. On a phone, tilting it turns the cat too."></canvas></div>
+<script>window.PUBLIC = true;</script>
 <script>
 // The stages, in order, and what scores. Rules are in flight.js. To add a stage, add a line; to add a venue, see `skies` in flyer/venues.js.
 (function (root) {
@@ -2198,7 +2199,7 @@ window.Look = q => {
       else if (g.runup && !naming) row([{ w: 'Jump in' }, { n: mins(g.edge - x) }, ...(g.rules.power || T ? [{ w: T ? 'Go go go!' : need(g.loops) + '!', loud: 1, by: T ? 0 : 2 * Math.sin(clock * 5) }] : [])], Y, 1, 0); // how far, and what it asks for
       if (pause > 0) world.say(d, world.plate(name, 'Ready?', false), W / 2, H * .5, 1.4, -.04);
     }
-    if (mode === 'ready') { picker(); speeds(); row([{ w: 'Hold to climb', z: .7 }, { w: 'Keep holding to loop', z: .7, loud: 1 }], H - safe.b - 30 * U, 1, 0, safe.l + 14, btn.x - btn.r - 40); } // the rows for testing: on the start screen only
+    if (mode === 'ready') { if (TEST) { picker(); speeds(); } row([{ w: 'Hold to climb', z: .7 }, { w: 'Keep holding to loop', z: .7, loud: 1 }], H - safe.b - 30 * U, 1, 0, safe.l + 14, btn.x - btn.r - 40); } // the rows for testing: on the start screen only
     const tired = mode === 'fly' && hold && !g.trip && g.cat.held > N.WING_TIME;
     if (!over || calm) button(mode === 'ready' ? demo : over ? clock % 1 < .35 : hold, mode === 'ready' ? 'Hold' : over ? 'Again' : tired ? 'Let go' : '');
   }
@@ -2252,6 +2253,8 @@ window.Look = q => {
   function tinyCat(x, y, z = 1) { const p = new Path2D(); Cat.path([[-10, -12], [-4, -6], [4, -6], [10, -12], [10, 4], [0, 10], [-10, 4]].map(([a, b]) => [x + a * z, y + b * z]), p); d.lineJoin = 'miter'; d.lineWidth = 7; d.strokeStyle = PAPER; d.stroke(p); d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = here().T.skin.fur; d.fill(p); }
 
   // For looking around: a row of hours at the top, before the first touch and after a landing. play.js asks `pick` what a touch hit.
+  // Both rows are for testing: the public game has neither (`game/public.js` sets window.PUBLIC).
+  const TEST = !window.PUBLIC;
   let BOX = 40, low = 100; const GAP = 6, x0 = () => safe.l + 54, rowY = () => safe.t + 11; // low: where the rows end
   function picker() {
     BOX = clamp((W - x0() - safe.r - 14) / STAGES.length - GAP, 24, 46); low = rowY() + BOX + 12 + HIGH;
@@ -2262,9 +2265,9 @@ window.Look = q => {
   const SPEEDS = [['Test 5', 1, 74], ['Faster', 1.5, 74], ['Faster still', 2, 112]], HIGH = 34, ROW = () => rowY() + BOX + 12;
   const speedAt = f => { let x = x0(); for (const [word, v, w] of SPEEDS) { f(word, v, x, w); x += w + 8; } return x; };
   function speeds() { const y = ROW(); speedAt((word, v, x, w) => { const on = Math.abs(v - N.SPEED) < .01; d.fillStyle = PAPER; d.fillRect(x - 3, y - 3, w + 6, HIGH + 6); d.fillStyle = INK; d.fillRect(x, y, w, HIGH); d.fillStyle = on ? HOT : PAPER; d.fillRect(x + 3, y + 3, w - 6, HIGH - 6); d.font = `900 14px ${FONT}`; d.textAlign = 'center'; d.textBaseline = 'middle'; d.fillStyle = INK; d.fillText(word, x + w / 2, y + HIGH / 2 + 1); }); }
-  const pickSpeed = (x, y) => { let hit = 0; if (y > ROW() - 4 && y < ROW() + HIGH + 8) speedAt((_, v, X, w) => { if (x > X - 4 && x < X + w + 4) hit = v; }); return hit; };
-  const pick = (x, y) => { const i = Math.floor((x - x0() + GAP / 2) / (BOX + GAP)); return y < rowY() + BOX + 6 && i >= 0 && i < STAGES.length ? i : -1; };
-  const tiltAt = () => see() && [speedAt(() => 0) + 14, ROW() - 3]; // the switch for tilting stands at the end of that row
+  const pickSpeed = (x, y) => { let hit = 0; if (TEST && y > ROW() - 4 && y < ROW() + HIGH + 8) speedAt((_, v, X, w) => { if (x > X - 4 && x < X + w + 4) hit = v; }); return hit; };
+  const pick = (x, y) => { const i = Math.floor((x - x0() + GAP / 2) / (BOX + GAP)); return TEST && y < rowY() + BOX + 6 && i >= 0 && i < STAGES.length ? i : -1; };
+  const tiltAt = () => see() && (TEST ? [speedAt(() => 0) + 14, ROW() - 3] : [x0() + 4, rowY()]); // the switch for tilting stands at the end of that row, or at the top when there are no rows
 
   // ---- the button, under the right thumb. Any touch on the right half of the screen presses it. ----
   // It is cut once for each state: drawing it afresh in every picture cost a slow phone 3 thousandths of a second.
