@@ -24,6 +24,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
 #stage #pause { position: absolute; z-index: 8; left: calc(11px + var(--l, 0px)); top: calc(92px + var(--t, 0px)); width: 46px; height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
 #cover { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: #1a121c99; touch-action: none; }
 #card { display: flex; flex-direction: column; align-items: stretch; gap: 16px; width: 300px; padding: 20px 24px 24px; box-sizing: border-box; text-align: center; font: 900 17px/1.35 "Arial Black", "Helvetica Neue", system-ui, sans-serif; color: var(--paper, #fbf6e6); background: var(--line, #1a121c); border: 4px solid var(--paper, #fbf6e6); border-radius: 0; }
+#shelf { margin-left: 20px; cursor: pointer; } #cover:has(#card.wide) #shelf { display: none; }
+#stage #pause.got { animation: got .5s; } @keyframes got { 0%, 100% { transform: none; } 30% { transform: scale(1.35) rotate(-8deg); } 65% { transform: scale(.94); } }
 #head { font-size: 38px; line-height: 1.1; }
 #stage #go { height: 56px; font-size: 20px; background: var(--hot, #ffe21c); color: var(--onhot, #1a121c); }
 #stage #full2, #stage #aim2 { height: 48px; }
@@ -44,22 +46,55 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     // length: units flown before the jump (50 units are 1 m; about 200 go by in a second at SPEED 1, loops and all)
     // gap: how long the jump is. heavy: how much faster its dead air slows a cat that is not tripping. power: the sign asks for a trip first. base: bright clouds still line the bottom of the jump
     // greens: green pills in the run-up; each fills one ball. Three start a trip by themselves, fewer leave some for loops
+    // holes: how many k-holes before the run-up, none if it isn't there. Each place has one on every height, so it is met wherever he flies; a part, like 1.5, is a chance of one more
     // air: how much empty air between trails, 1 is normal. tablets: which shapes. sky: which colours and background
-    { name: 'Warm-up', length: 6200, gap: 950, heavy: 1, power: false, base: true, greens: 3, air: 1, tablets: ['smile', 'heart'], sky: 'warm' },
-    { name: 'Launderette', length: 6200, gap: 3100, heavy: 2, power: true, base: false, greens: 3, air: 1, tablets: ['smile', 'star'], sky: 'launderette' },
-    { name: 'Doors open', length: 6400, gap: 3200, heavy: 2.1, power: true, base: false, greens: 3, air: 1, tablets: ['smile', 'moon'], sky: 'doors' },
-    { name: 'Bass bins', length: 6400, gap: 3300, heavy: 2.2, power: true, base: false, greens: 3, air: 1.05, tablets: ['smile', 'flower'], sky: 'bins' },
-    { name: 'Crate digging', length: 6600, gap: 3400, heavy: 2.4, power: true, base: false, greens: 3, air: 1.05, tablets: ['smile', 'heart'], sky: 'records' },
-    { name: 'Hands up', length: 6600, gap: 3550, heavy: 2.6, power: true, base: false, greens: 2, air: 1.1, tablets: ['smile', 'star'], sky: 'hands' },
-    { name: 'Church rave', length: 6800, gap: 3700, heavy: 2.8, power: true, base: false, greens: 2, air: 1.1, tablets: ['smile', 'moon'], sky: 'church' },
-    { name: 'Lasers', length: 6800, gap: 3850, heavy: 3, power: true, base: false, greens: 2, air: 1.15, tablets: ['smile', 'flower'], sky: 'lasers' },
-    { name: 'Peak time', length: 7000, gap: 4050, heavy: 3.2, power: true, base: false, greens: 2, air: 1.2, tablets: ['smile', 'heart'], sky: 'peak' },
-    { name: 'Ball of wool', length: 7000, gap: 4250, heavy: 3.5, power: true, base: false, greens: 1, air: 1.2, tablets: ['smile', 'star'], sky: 'wool' },
-    { name: 'Lost an hour', length: 7200, gap: 4450, heavy: 3.8, power: true, base: false, greens: 1, air: 1.25, tablets: ['smile', 'moon'], sky: 'hour' },
-    { name: 'Sunrise', length: 7200, gap: 4600, heavy: 4, power: true, base: false, greens: 1, air: 1.3, tablets: ['smile', 'flower'], sky: 'sunrise' },
+    { name: 'Warm-up', length: 12400, gap: 950, heavy: 1, power: false, base: true, greens: 3, air: 1, tablets: ['smile', 'heart'], sky: 'warm' },
+    { name: 'Launderette', length: 12400, gap: 3100, heavy: 2, power: true, base: false, greens: 3, air: 1, tablets: ['smile', 'star'], sky: 'launderette' },
+    { name: 'Doors open', length: 12800, gap: 3200, heavy: 2.1, power: true, base: false, greens: 3, air: 1, tablets: ['smile', 'moon'], sky: 'doors' },
+    { name: 'Bass bins', length: 12800, gap: 3300, heavy: 2.2, power: true, base: false, greens: 3, air: 1.05, tablets: ['smile', 'flower'], sky: 'bins' },
+    { name: 'Crate digging', length: 13200, gap: 3400, heavy: 2.4, power: true, base: false, greens: 3, air: 1.05, tablets: ['smile', 'heart'], sky: 'records' },
+    { name: 'Hands up', length: 13200, gap: 3550, heavy: 2.6, power: true, base: false, greens: 2, air: 1.1, holes: 1, tablets: ['smile', 'star'], sky: 'hands' },
+    { name: 'Church rave', length: 13600, gap: 3700, heavy: 2.8, power: true, base: false, greens: 2, air: 1.1, holes: 2, tablets: ['smile', 'moon'], sky: 'church' },
+    { name: 'Lasers', length: 13600, gap: 3850, heavy: 3, power: true, base: false, greens: 2, air: 1.15, holes: 2, tablets: ['smile', 'flower'], sky: 'lasers' },
+    { name: 'Peak time', length: 14000, gap: 4050, heavy: 3.2, power: true, base: false, greens: 2, air: 1.2, holes: 3, tablets: ['smile', 'heart'], sky: 'peak' },
+    { name: 'Ball of wool', length: 14000, gap: 4250, heavy: 3.5, power: true, base: false, greens: 1, air: 1.2, holes: 3, tablets: ['smile', 'star'], sky: 'wool' },
+    { name: 'Lost an hour', length: 14400, gap: 4450, heavy: 3.8, power: true, base: false, greens: 1, air: 1.25, holes: 3, tablets: ['smile', 'moon'], sky: 'hour' },
+    { name: 'Sunrise', length: 14400, gap: 4600, heavy: 4, power: true, base: false, greens: 1, air: 1.3, holes: 3, tablets: ['smile', 'flower'], sky: 'sunrise' },
   ];
   // THE SWITCH. After landing in comedown land: 'stage' starts that stage again, 'first' goes back to stage 1.
   const MISSED = 'stage';
+  // THE K-HOLE (rules in flight.js). FELL_IN: after falling right in, 'spit' throws him out low with no power left, 'stage' throws him down into comedown land: that stage is over, like any landing.
+  const FELL_IN = 'spit';
+  const HOLE = {
+    FROM: 2900,   // the first one's pull begins at least this far into a stage (real units): past the 5.5 seconds of warm air after a jump, for 99 of 100 scripted flights
+    BEFORE: 150,  // and the last one's ends at least this far before the run-up
+    APART: 900,   // two are at least this far from each other, middle to middle
+    REACH: 320,   // from this near it pulls. Heights are 800 apart, so 160 is always free between two; he sees it coming from about 900 away
+    MOUTH: 46,    // this near the middle he is in
+    PULL: 260,    // how fast it draws him in at its very middle, units a second; less further out
+    DRAIN: 700,   // and the power it takes there, as units of height a second
+    AFTER: 1.5,   // a loop landed this many seconds after it last had hold of him still counts as getting away
+    LOW: 210, HIGH: 560, // its height above the floor of a level: a low one leaves the way over it free, a high one the way under
+    TEAR: 150,    // tripping, he tears it apart if he comes this near
+    OUT: 200,     // how high above the base it spits him out
+    PILLS: 5,     // and how many pills lie in front of him there
+  };
+  // THE FIRST K-HOLE of the night, shown and not only said: in the first hour that has any, begun from its start, he is drawn into one, spat out and saved by a green pill (`lesson` in flight.js). Seconds and units.
+  const FIRST = {
+    AT: 2.8, AFTER_JUMP: 4.5, // when it begins: as the hour's name leaves
+    COME: .9,     // it comes into view, and the thumb still flies
+    DRAW: [.6, 1.1], DRAWN: 1000, // then it draws him to its rim, in this many seconds at least and at most, at about this speed
+    ROUND: 1.3, TURNS: 1.25, RIM: 235, // round and down it
+    GONE: .22,    // nothing of him to be seen
+    FALL: 1.1, UP: 420, DROP: 330, ON: 460, // thrown up a little, then down onto the green pill: seconds, speed upwards, and where the pill lies, below the hole and further on
+    THROW: [330, 620], // how he leaves the pill, before its own push
+    AHEAD: 1350,  // how far in front of him it opens: just out of sight
+    LOWEST: 520,  // it is never lower than this, so the fall stays above the base
+    NEXT: 2600,   // the hour's ordinary one is at least this far after it
+    LATE: 6000,   // he is not taken out of a trip, it waits; but it begins at the latest this far before the run-up
+  };
+  // The sign when he has fallen in, one for each hour that has holes, in turn
+  const FELL = ['Where was I?', 'Who am I?', 'What year is it?', 'Who are you?'];
   const RUNUP = 3000; // the last stretch before every jump: signs, thick trails, green pills. A trip that gets here lasts at least to the edge
   const SCORE = {
     PILL: 10, TABLET: 50, GREEN: 100,
@@ -68,11 +103,34 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     BIG_LOOP: 9,        // this many metres tall is a big loop: worth double
     TRIP: 1000, TRIP_SECOND: 100, // starting a trip; and each second of it, paid at the end
     STREAK: 250,        // every ten pills in a row
+    HOLE_TORN: 1500, HOLE_AWAY: 300, // straight through a k-hole on a trip; looped away from one
     JUMP: 1000,         // crossing, times the number of the stage
     JUMP_LOOP: 500,     // each loop done over the jump
     JUMP_TRIP: 500,     // still tripping on the far side
   };
-  const api = { STAGES, hour, MISSED, RUNUP, SCORE };
+  // What the cat shouts when a trip starts, one line each time: [quiet words, loud word]. Each is kept once shouted (play.js). Kept by number, so only ever add at the end.
+  const SHOUTS = [
+    ['Tripping', 'balls'], // the first trip ever, and the name of the power
+    ['I think I smell', 'colours!'], ['This is', 'my track!'], ['How many did', 'you take?'], ['Clearlight', 'express!!'], // the client's
+    ['My paws are', 'massive!'], ['Is the floor', 'breathing?'], ['Who turned up', 'the moon?'], ['I love', 'everyone here!'],
+    ['Have you seen', 'my face?'], ['We live', 'here now!'], ['One more', 'tune!'],
+  ];
+  // What you did there, said beside each flyer in the walk at 6 am: three for every hour, one a night, in turn. Two short rows each (about 20 letters), never how long you lasted.
+  const DID = [
+    [['You danced', 'in the kitchen'], ['You did the big shop', 'for glitter'], ['You got ready', 'four times']],
+    [['You danced on', 'the spin cycle'], ['You left wearing', 'someone else\'s socks'], ['You hugged', 'a tumble dryer']],
+    [['You made best friends', 'in the queue'], ['You danced with', 'the guest list'], ['You hugged', 'the bouncer. Twice.']],
+    [['You climbed in', 'the speaker'], ['You danced', 'your ass off'], ['You felt the bass', 'in your whiskers']],
+    [['You asked for a tune', 'by meowing it'], ['You sat on', 'the DJ\'s best record'], ['You scratched.', 'Not the records.']],
+    [['You hugged', 'people silly'], ['You high-fived', 'the whole room'], ['You put your paws up', 'and lost one']],
+    [['You got married.', 'To everyone.'], ['You sang hymns', 'at 130 bpm'], ['You were made', 'a saint, briefly']],
+    [['You chased a laser', 'up a wall'], ['You nearly', 'caught the dot'], ['You got a job', 'as a mirror ball']],
+    [['You danced', 'the floor clean off'], ['You were carried', 'like a king'], ['You started', 'a conga to the moon']],
+    [['You told a sofa', 'your whole life'], ['You built', 'a new society here'], ['You got elected', 'mayor of the floor']],
+    [['You forgot', 'your own name'], ['You invented a colour', 'and lost it'], ['You danced with', 'a coat stand']],
+    [['You swapped shoes', 'with a stranger'], ['You told the sun', 'to keep it down'], ['You kissed', 'the whole car park']],
+  ];
+  const api = { STAGES, hour, MISSED, RUNUP, SCORE, SHOUTS, DID, HOLE, FIRST, FELL_IN, FELL };
   if (typeof module !== 'undefined') module.exports = api; else root.Stages = api;
 })(this);
 </script>
@@ -81,7 +139,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
 // Heights and lengths are in "units"; the phone screen shows about 720 units across. y goes up, angles turn anticlockwise.
 (function (root) {
   'use strict';
-  const { STAGES, RUNUP, SCORE } = typeof module !== 'undefined' ? require('./stages.js') : root.Stages;
+  const Stages = typeof module !== 'undefined' ? require('./stages.js') : root.Stages, { STAGES, RUNUP, SCORE, HOLE, FIRST } = Stages;
 
   // ---- THE FLIGHT NUMBERS: tune here, then run `node game/test/thumbs.js` ----
   const N = {
@@ -140,6 +198,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     KIND: 5.5,           // for this many seconds after a jump warm air holds the cat up, so the last stage's numbers can be read ...
     CARRY: 380,          // and a wind this strong, dying down over that time, carries it in, so the far side never feels like a stop
     KIND_LOW: 380,       // ... pushing it up when it is lower than this. The thumb still does everything
+    HOLE_IN: .55,        // seconds he goes round inside a k-hole before it spits him out (the rest of its numbers are in stages.js)
+    HOLE_SPEED: 300,     // how slow he comes out: no power left
     METRE: 50,           // units in a metre, for scores
     STEP: 1 / 120,
   };
@@ -208,7 +268,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
 
   // stage: which one, 0 is the first. Tests pass -1 for open sky that never ends.
   // total: points brought along from the stages before.
-  function create(seed, stage = 0, total = 0, from = null) {
+  // half: start in the middle of the stage, at the half hour. Who falls after it goes on from there.
+  // first: the hour is begun from its start and not tried again. If it is the first one with a k-hole, he is shown what one does (`lesson`).
+  function create(seed, stage = 0, total = 0, from = null, half = false, first = false) {
     const loop = loopPath(), rules = STAGES[stage] || null, edge = rules ? rules.length * longer() : Infinity;
     const g = {
       cat: { x: 0, y: N.START_HEIGHT, vx: N.START_SPEED, vy: 0, held: 0 },
@@ -217,6 +279,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       ate: [],        // pills eaten; each has .streak, its place in the streak (1, 2, 3 ...)
       news: [],       // any of: 'loop' (one landed, or a green pill counted as one), 'lost' (the count is gone), 'trip' (it starts), 'throw', 'ball' (one leaves, near the end), 'end'; eaten: 'pill', 'tablet', 'boost' (green);
                       // 'runup' (the jump is near), 'gap' (it begins), 'crossed' (survived) and 'stage' (that stage is done) together, 'landed' (comedown land)
+                      // the k-hole: 'pulled' (it has hold of him), 'away' (a loop got him off, or 'slipped': he flew out), 'torn' (straight through on a trip), 'swallowed', 'spat'; the first one of the night also 'lookout' (it comes) and 'saved' (he lands on the green pill)
       loops: 0,       // loops in a row: 0, 1, 2
       spin: 0,        // how far round the next one is, 0 to 1
       grace: 0,       // how safe the count is: 1 just landed, 0 lost. Runs down only while the thumb is up
@@ -224,6 +287,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       trip: null,     // or { age, left, full: seconds; level: where it throws you; part: 'wind', 'throw' or 'ride'; balls: 3, then 2, 1 in the last seconds }
       streak: 0, streakLeft: 0, // pills in a row, and seconds left to eat the next
       pull: 0,        // seconds left of pills coming to you after a green one
+      // --- the k-holes ---
+      holes: [],      // { x, y, way: 1 (the free way is over it) or -1 (under it), free: it has lost its hold on him, torn: seconds since he tore it, or nothing }
+      suck: 0,        // how hard one has hold of him, 0 to 1
+      hole: null,     // that one
+      held: null,     // { hole, at }: the last one that had hold of him, and when
+      fall: null,     // right inside: { hole, age, part: 'in', then 'out' }. The thumb does nothing for that second
+      first: null,    // the first k-hole of the night, shown: { part: 'wait', 'come', 'draw', 'round', 'in', 'out', then 'done'; age: seconds in that part; hole, pill }. Nothing in hours and tries without it
       // --- the stage ---
       stage, rules, edge, end: rules ? edge + rules.gap * (rules.power ? N.SPEED : flatOut()) : Infinity, run: RUNUP * runLonger(), // where the jump begins and ends; how long the last stretch before it is
       behind: 0,      // how long the jump just crossed was: it lies to the left of 0
@@ -251,12 +321,111 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       g.pills = from.pills.filter(p => p.x > by); for (const p of g.pills) p.x -= by;
     }
     g.loop = loop;
+    if (first && !half && rules && rules.holes && stage === STAGES.findIndex(s => s.holes)) g.first = { part: 'wait', age: 0, hole: null, pill: null };
+    if (rules && rules.holes) dig(g, random(seed * 31 + 57), g.first ? FIRST.AHEAD + 2 * FIRST.NEXT : 0);
+    if (half && rules) { const x = g.cat.x = halfway(g); for (const l of g.lanes) l.next += x / N.SPEED; g.net.next += x / N.SPEED; g.holes = g.holes.filter(h => h.x - HOLE.REACH >= x + HOLE.FROM); } // the first seconds are free of holes here too
     lay(g);
     return g;
   }
 
+  const halfway = g => g.edge / 2;
   // The stage is done: the next one, with the cat still in the air and the points so far. After the last stage the night starts over.
-  const onward = (g, seed) => create(seed, (g.stage + 1) % STAGES.length, g.total + g.score, g);
+  const onward = (g, seed) => create(seed, (g.stage + 1) % STAGES.length, g.total + g.score, g, false, true);
+
+  // ---- the k-holes ----
+  // Where they are: one on every height at each place, all in the same part of their level, so there is always a free way between two.
+  const lastPlace = g => g.edge - g.run - HOLE.REACH - HOLE.BEFORE;
+  function dig(g, rnd, later) { // later: none before this, the first one of the night has that place
+    const from = Math.max(later, HOLE.FROM) + HOLE.REACH, to = lastPlace(g), n = Math.floor(g.rules.holes + rnd());
+    const spare = to - from - (n - 1) * HOLE.APART; if (spare < 0) return;
+    let x = from, left = spare;
+    for (let i = 0; i < n; i++) {
+      const skip = left * rnd() * (i < n - 1 ? .7 : 1), way = rnd() < .5 ? 1 : -1, up = (way > 0 ? HOLE.LOW : HOLE.HIGH) + (rnd() - .5) * 60; x += skip; left -= skip;
+      for (let level = 0; level < N.LEVELS; level++) g.holes.push({ x, y: level * N.LEVEL + up, way, free: false, torn: 0 });
+      x += HOLE.APART;
+    }
+  }
+  // No pill lies in its reach as bait; a trail of them shows the free way round it instead.
+  const inReach = (g, p) => g.holes.some(h => Math.hypot(p.x - h.x, p.y - h.y) < HOLE.REACH + 10);
+  function wayRound(g, h) {
+    for (let i = -4; i <= 4; i++) g.pills.push({ x: h.x + i * 118, y: h.y + h.way * (HOLE.REACH + 25 + 55 * Math.cos(i * .36)), big: false, n: i + 4, way: true });
+  }
+  // Near one: a current draws him to the middle and it drinks his speed, both harder the nearer he is. Going round weakens it, a whole loop breaks it.
+  function nearHole(g, hold) {
+    const c = g.cat, dt = N.STEP; let h = null, d = HOLE.REACH;
+    for (const q of g.holes) { if (q.torn) { q.torn += dt; continue; } if (q.free || q.first) continue; const e = Math.hypot(q.x - c.x, q.y - c.y); if (g.trip ? g.trip.part !== 'wind' && e < HOLE.TEAR : e < d) { h = q; d = e; } }
+    if (g.trip) { g.suck = 0; g.hole = null; if (h) { h.free = true; h.torn = dt; score(g, 'torn', SCORE.HOLE_TORN); g.news.push('torn'); } return; }
+    if (g.news.includes('loop') && (h || g.held && g.time - g.held.at < HOLE.AFTER)) { (h || g.held.hole).free = true; g.held = null; score(g, 'away', SCORE.HOLE_AWAY); g.news.push('away'); h = null; } // the top of a big loop may already be out of its reach
+    if (!h) { g.suck = 0; g.hole = null; return; }
+    if (g.hole !== h) { g.hole = h; g.news.push('pulled'); }
+    g.held = { hole: h, at: g.time };
+    const near = 1 - d / HOLE.REACH; g.suck = near * Math.sqrt(near);
+    const k = g.suck * (hold ? 1 - .7 * Math.min(1, g.spin) : 1), go = Math.min(d, HOLE.PULL * k * dt), v = speed(c), v2 = Math.sqrt(Math.max(Math.min(v, 90) ** 2, v * v - 2 * N.GRAVITY * HOLE.DRAIN * k * dt));
+    c.x += (h.x - c.x) / (d || 1) * go; c.y += Math.min((h.y - c.y) / (d || 1) * go, (v * v - v2 * v2) / (2 * N.GRAVITY)); // drawn upwards he pays for the height, so a hole never gives power
+    if (v > 1) { c.vx *= v2 / v; c.vy *= v2 / v; }
+    if (d < HOLE.MOUTH) { g.fall = { hole: h, age: 0, part: 'in' }; h.free = true; g.lost = g.loops; g.loops = g.grace = g.spin = g.round = g.row = g.streak = g.pull = 0; g.news.push('swallowed'); }
+  }
+  // Right inside: round and down the middle, then out low, with a trail of pills in front of him. Or all the way down, if that is what FELL_IN says.
+  function falling(g) {
+    const c = g.cat, f = g.fall, dt = N.STEP, end = Stages.FELL_IN === 'stage'; f.age += dt; g.suck = f.part === 'in' ? 1 : 0;
+    if (f.part === 'in') {
+      const k = 1 - Math.exp(-dt * 9); c.x += (f.hole.x - c.x) * k; c.y += (f.hole.y - c.y) * k; c.vx *= 1 - k; c.vy *= 1 - k;
+      if (f.age < N.HOLE_IN) return;
+      f.part = 'out'; f.age = 0; g.hole = null; c.vx = 420; g.news.push('spat'); for (const h of g.holes) h.free = true; // one is enough: the others of this stage let him be
+      if (!end) for (let i = 0; i < HOLE.PILLS; i++) g.pills.push({ x: c.x + 760 + i * N.PILL_GAP * flatOut(), y: HOLE.OUT + 30 - 95 * Math.sin(i * .5), big: false, n: i, way: true });
+      return;
+    }
+    const to = end ? N.GROUND - 200 : HOLE.OUT, want = Math.max(-2400, Math.min(900, (to - c.y) * 7)); c.vy += (want - c.vy) * (1 - Math.exp(-dt * 14)); c.vx += (N.HOLE_SPEED - c.vx) * (1 - Math.exp(-dt * 2));
+    c.x += (c.vx + wind()) * dt; c.y += c.vy * dt;
+    if (!end && f.age > .5 && Math.abs(c.y - to) < 30) { g.fall = null; c.held = 0; c.vx = Math.min(c.vx, N.HOLE_SPEED); c.vy = 0; }
+  }
+
+  // ---- the first k-hole of the night, shown ----
+  // It opens ahead, draws him in whatever the thumb does, drinks his power, spits him out, and he falls onto a green pill that throws him up again. True while it flies him.
+  function lesson(g) {
+    const c = g.cat, l = g.first, h = l.hole, dt = N.STEP, next = part => { l.part = part; l.age = 0; };
+    l.age += dt;
+    if (l.part === 'wait') {
+      cushion(c); if (g.time < (g.behind ? FIRST.AFTER_JUMP : FIRST.AT) || g.fall || g.trip && c.x < g.edge - g.run - FIRST.LATE) return false;
+      const x = c.x + FIRST.AHEAD, y = Math.max(FIRST.LOWEST, c.y - 120), late = x + FIRST.NEXT;
+      if (g.holes.some(q => q.x > c.x && q.x < late)) { // a long trip held it up: the ordinary one makes room
+        g.pills = g.pills.filter(p => !p.way); g.holes = g.holes.filter(q => q.x <= c.x || q.x >= late || late <= lastPlace(g)); for (const q of g.holes) if (q.x > c.x && q.x < late) { q.x = late; q.laid = false; }
+      }
+      l.hole = { x, y, way: 1, free: false, torn: 0, first: true, laid: true }; g.holes.push(l.hole);
+      l.pill = { x: x + FIRST.ON, y: y - FIRST.DROP, big: true, n: 0 };
+      g.pills = g.pills.filter(p => p.x < c.x + 1110 || p.x > x + 1000 || Math.abs(p.y - y) > 700); g.pills.push(l.pill); // nothing else near it: one thing to look at
+      next('come'); g.news.push('lookout'); return false;
+    }
+    if (l.part === 'come') {
+      cushion(c); if (l.age < FIRST.COME) return false;
+      if (g.trip) endTrip(g);
+      g.kind = g.carry = g.pull = g.spin = g.round = 0; g.hole = h; l.from = { x: c.x, y: c.y, vx: c.vx + wind(), vy: c.vy }; l.long = Math.max(FIRST.DRAW[0], Math.min(FIRST.DRAW[1], (h.x - c.x) / FIRST.DRAWN)); next('draw');
+    }
+    if (l.part === 'draw') { // a smooth curve from wherever he is to the top of its rim
+      const T = l.long, u = Math.min(1, l.age / T), a = l.from, b = round(h, 0), b2 = round(h, dt), u2 = u * u, u3 = u2 * u, p = (k, v) => (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * T * a[v] + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * (b2[k] - b[k]) / dt * T;
+      to(c, p('x', 'vx'), Math.max(N.GROUND + 120, p('y', 'vy'))); g.suck = .1 + .4 * u; if (u >= 1) next('round'); return true;
+    }
+    if (l.part === 'round') {
+      const p = round(h, l.age); to(c, p.x, p.y); g.suck = .5 + .5 * Math.min(1, l.age / FIRST.ROUND);
+      if (l.age >= FIRST.ROUND) { next('in'); g.fall = { hole: h, age: 0, part: 'in' }; g.lost = g.loops; g.loops = g.grace = g.spin = g.round = g.row = g.streak = 0; g.news.push('swallowed'); } return true;
+    }
+    if (l.part === 'in') {
+      const k = 1 - Math.exp(-dt * 9); c.x += (h.x - c.x) * k; c.y += (h.y - c.y) * k; c.vx *= 1 - k; c.vy *= 1 - k; g.fall.age = l.age; g.suck = 1;
+      if (l.age >= N.HOLE_IN + FIRST.GONE) { next('out'); g.fall = { hole: h, age: 0, part: 'out' }; g.suck = 0; g.hole = null; h.free = true; c.x = h.x; c.y = h.y; g.news.push('spat'); } return true;
+    }
+    if (l.part === 'out') {
+      const T = FIRST.FALL, t = Math.min(T, l.age), fall = 2 * (FIRST.UP * T + FIRST.DROP) / (T * T); g.fall.age = l.age;
+      c.x = h.x + FIRST.ON * t / T; c.y = h.y + FIRST.UP * t - fall * t * t / 2; c.vx = FIRST.ON / T - wind(); c.vy = FIRST.UP - fall * t;
+      if (l.age < T) return true;
+      next('done'); g.fall = null; c.held = 0; [c.vx, c.vy] = FIRST.THROW; g.news.push('saved'); // and this same step eats the pill, like any other
+    }
+    return false;
+  }
+  const to = (c, x, y) => { c.vx = (x - c.x) / N.STEP; c.vy = (y - c.y) / N.STEP; c.x = x; c.y = y; };
+  function round(h, t) { // the way down it, the way it turns, faster and faster: over the top first
+    const s = t / FIRST.ROUND, a = Math.PI * .6 - FIRST.TURNS * 2 * Math.PI * (.65 * s + .35 * s * s), r = FIRST.RIM - (FIRST.RIM - 30) * Math.pow(s, 1.3);
+    return { x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r * .82 };
+  }
 
   // All the lengths below are for SPEED 1 and are stretched as they are laid, so pills come at about the same beat at any speed.
   // Lay trails of pills ahead: waves to ride, slopes up to the next level, and loops.
@@ -264,6 +433,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     const K = N.SPEED, ahead = g.cat.x / K + 1800; if (!g.rules) return trails(g, ahead, Infinity, 1);
     const start = (g.edge - g.run) / K, now = g.pills.length;
     trails(g, Math.min(ahead, start), start, g.rules.air);
+    if (g.holes.length) { // the pills just laid make room for the holes, and the way round them is laid
+      let to = now; for (let i = now; i < g.pills.length; i++) if (g.pills[i].way || !inReach(g, g.pills[i])) g.pills[to++] = g.pills[i]; g.pills.length = to;
+      for (const h of g.holes) if (!h.laid && h.x < ahead * K - 700) { h.laid = true; wayRound(g, h); }
+    }
     if (!g.laid && ahead > start) { g.laid = true; runup(g); }
     for (let i = now; i < g.pills.length; i++) { // some are tablets: they push just like a pill, and score more
       const p = g.pills[i]; if (!p.big && !p.net && (p.n % 4 === 2 || p.top)) p.tab = g.rules.tablets[(p.n >> 2) % g.rules.tablets.length];
@@ -295,8 +468,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
         let x = lane.next, m = n * 3;
         const pill = (x, y, big, top, on = 0) => { if (x < stop) g.pills.push({ x: lane.next * K + (x - lane.next) * Q + on, y, big: !!big, n: m++, top }); };
         if (level === 0 && n === 0) { // the first trail: a dip and a rise, straight in front of you
-          for (let i = 0; i < 9; i++) { pill(330 + i * N.PILL_GAP, N.START_HEIGHT + 10 + 75 * Math.cos(i * .8)); }
-          lane.next = 330 + 9 * N.PILL_GAP + 120;
+          for (let i = 0; i < 9; i++) { pill(x + 330 + i * N.PILL_GAP, N.START_HEIGHT + 10 + 75 * Math.cos(i * .8)); }
+          lane.next += 330 + 9 * N.PILL_GAP + 120;
           continue;
         }
         const kind = n % 4;
@@ -392,8 +565,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
   }
   // Just across: warm air holds a low cat up for a while, harder the lower it is.
   function warm(g) {
-    const c = g.cat, low = N.KIND_LOW - c.y; g.kind = Math.max(0, g.kind - N.STEP);
-    g.carry = N.CARRY * g.kind / N.KIND; c.x += g.carry * N.STEP;
+    const c = g.cat; g.kind = Math.max(0, g.kind - N.STEP);
+    g.carry = N.CARRY * g.kind / N.KIND; c.x += g.carry * N.STEP; cushion(c);
+  }
+  function cushion(c) {
+    const low = N.KIND_LOW - c.y;
     if (low > 0 && c.vy < 200) c.vy = Math.max(c.vy + Math.min(low, 200) * 13 * N.STEP, -5 * (c.y - N.GROUND - 30)); // and never down to the floor
   }
 
@@ -406,6 +582,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     if (!hold && c.held > 0 && c.held < N.SHORTEST_PRESS) hold = true;
     g.time += dt;
     if (g.kind) warm(g);
+    if (g.first && g.first.part !== 'done' && lesson(g)) { if (g.streak && (g.streakLeft -= dt) <= 0) g.streak = 0; return after(g); }
+    if (g.fall) { falling(g); if (g.streak && (g.streakLeft -= dt) <= 0) g.streak = 0; return after(g); }
     if (g.trip) trip(g, hold);
     else {
       const was = angle(c); move(c, hold, dt, g.gap && g.rules.power ? N.GAP_FALL : 1);
@@ -415,6 +593,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       else if (g.loops && !hold && (g.grace -= dt / N.GRACE) <= 0) { g.lost = g.loops; g.loops = 0; g.grace = 0; g.row = 0; g.news.push('lost'); }
       else if (!g.loops) g.row = 0;
     }
+    if (g.holes.length && !g.kind) nearHole(g, hold); // never while the warm air after a jump still blows
     g.pull = Math.max(0, g.pull - dt);
     if (g.streak && (g.streakLeft -= dt) <= 0) g.streak = 0;
     const keep = [], pull = g.trip && g.trip.part === 'ride' ? N.TRIP_PULL : g.pull > 0 ? N.PULL : 0;
@@ -436,14 +615,17 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       }
     }
     if (keep.length !== g.pills.length) g.pills = keep;
-    lay(g); stageStep(g);
+    after(g);
+  }
+  function after(g) { // the end of every step
+    const c = g.cat; lay(g); stageStep(g);
     g.far = Math.max(g.far, c.x);
     g.top = Math.max(g.top, c.y);
     g.best = Math.max(g.best, levelAt(c.y));
     if (c.y <= N.GROUND) { c.y = N.GROUND; g.over = true; g.news.push('landed'); }
   }
 
-  const api = { N, create, onward, wind, step, move, speed, energy, levelAt, wings, random };
+  const api = { N, create, onward, halfway, wind, step, move, speed, energy, levelAt, wings, random };
   if (typeof module !== 'undefined') module.exports = api; else root.Flight = api;
 })(this);
 </script>
@@ -539,6 +721,9 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     }
     if (s.loops && (p.eye === 'on' || p.eye === 'half' && t < .35)) p.eye = s.loops > 1 ? 'huge' : 'more'; // pupils grow with the count
     if (s.sad > 0) { p.eye = 'wide'; p.mouth = 'down'; p.head += .22; p.tail = [-.4, -.5, -.4]; }
+    if (now.suck > .06) { // a k-hole has hold of him: eyes on stalks, legs running the other way, fur thin
+      const run = [[1.25, .1, -.9, -.1], [.75, .7, -.3, -.75], [.1, 1.25, -.05, -1.15], [.6, .6, -.6, -.5]][four]; p.eye = 'wide'; p.mouth = now.suck > .25 ? 'wide' : 'down'; p.legs = run; p.tail = [.7 + .2 * two, .8, .5]; p.head += .1 * two * now.suck;
+    }
     if (s.after > 0) { p.eye = 'half'; p.mouth = s.after > .5 ? 'wide' : 'down'; p.head += .25 * two * Math.min(1, s.after); } // shakes it off
     if (s.gulp > 0) { p.eye = 'wide'; p.mouth = s.gulp > .16 && s.big > 0 ? 'wide' : 'shut'; p.hx = 4; p.tail = p.tail.map(a => a * .5); }
     if (s.cheer > 0) { // a loop landed: one, arms and wings flung up; two, a full star jump
@@ -796,7 +981,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
   function piece(o) {
     const W = max(1, round(o.px || o.w * o.k)), H = max(1, round(o.h * o.k)), kx = W / o.w, ky = H / o.h, draws = [].concat(o.draw || []), job = { c: null, done: false, step, w: o.w, h: o.h, ox: o.ox || 0, oy: o.oy || 0 };
     const { paper, inks, black = [24, 18, 26], off = [[2, -1.5], [-1.6, 1.8], [-1.5, -1.8]], cell = [6, 5.5, 6, 5], angle = [.5, 0, .9, .78], worn = .5, rough = 0, copy = false, fibre = 0 } = o.press;
-    const pushed = round(rough * o.k * 20) / 20; let n = 0, y = 0, pl = null, d = null, un = null, used = [0, 1, 2].filter(j => inks && inks[j]);
+    const pushed = round(rough * o.k * 20) / 20; let n = 0, y = 0, look = null, pl = null, d = null, un = null, used = [0, 1, 2].filter(j => inks && inks[j]);
     const sh = off.map(v => v.map(q => round(q * o.k))), M = Math.ceil(max(...sh.flat().map(abs)) + rough * o.k) + 1, each = max(2, min(64, floor((o.chunk || 4000) / W)));
     const turn = (c, g, across) => { let v = 1024 * cos(g) / (c * o.k), z = 1024 * sin(g) / (c * o.k); if (o.join) { v = round(v * W / 1024) * 1024 / W; z = round(z * W / 1024) * 1024 / W; } return [v, 1024 * sin(g) / (c * o.k), z, 1024 * cos(g) / (c * o.k)]; }; // where pictures join, the dots must too
     const T = cell.map((c, j) => turn(c, angle[j])), gs = 1 / max(1, o.k / 1.25), GX = Int32Array.from({ length: W }, (_, X) => X * gs & 511); // grain keeps its size on paper, whatever the screen
@@ -807,7 +992,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
       if (o.under) un = field(o.under, o.w, o.h, W, H); job.c = canvas(W, H); d = job.c.getContext('2d', o.solid ? { alpha: false } : {}); Object.assign(job.c, { uw: o.w, uh: o.h, ox: o.ox || 0, oy: o.oy || 0 });
     }
     function step() { // true: more to do
-      if (job.done) return false; if (!pl) { if (wear(worn, fibre, copy, pushed).more()) return true; start(); }
+      if (job.done) return false; if (!pl) { look = look || wear(worn, fibre, copy, pushed); if (look.more()) return true; start(); } // its own wear is held on to: several kinds of print may be on the press at once
       if (n < draws.length) { const f = draws[n++]; [A, K] = pl.map(c => c.getContext('2d')); both(g => { g.save(); g.setTransform(kx, 0, 0, ky, (o.ox || 0) * kx, (o.oy || 0) * ky); }); seed(o.seed || 7); f(); both(g => { g.restore(); g.getImageData(0, 0, 1, 1); }); return true; }
       const h = min(each, H - y); print(h); y += h; if (y >= H) { job.done = true; pool.push(pl); if (pool.length > 2) pool.shift(); pl = un = null; kept.fill(null); } return !job.done;
     }
@@ -818,7 +1003,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; -webkit-
     const from = new Int32Array(W), fromX = new Int32Array(W), cr = new Float32Array(W), cg = new Float32Array(W), cb = new Float32Array(W), al = new Uint8Array(W), dk = new Float32Array(W);
     function print(h) {
       const y0 = max(0, y - M), y1 = min(H, y + h + M), rows = y1 - y0, bare = !draws.length, a = bare ? null : read(0, 4, y0, y1), kk = bare ? null : read(1, 4, y0, y1), s = un ? read(2, 1, y0, y1) : null, I = d.createImageData(W, h), p = I.data, [pr, pg, pb] = paper, [br, bg, bb] = black, solid = !!o.solid, join = !!o.join;
-      const { ink, dark, lump, px, py } = wear(worn, fibre, copy, pushed), ua = o.under && o.under.a, ub = o.under && o.under.b, tone = un && [0, 1, 2, 3].map(j => Int16Array.from({ length: 256 }, (_, t) => 255 * mix(ua[j] || 0, ub[j] || 0, t / 255)));
+      const { ink, dark, lump, px, py } = look, ua = o.under && o.under.a, ub = o.under && o.under.b, tone = un && [0, 1, 2, 3].map(j => Int16Array.from({ length: 256 }, (_, t) => 255 * mix(ua[j] || 0, ub[j] || 0, t / 255)));
       for (let r = 0, n = 0; r < h; r++) {
         const Y = y + r, gr = (Y * gs & 511) * 512, q0 = Y - y0;
         if (px) for (let X = 0; X < W; X++) { const g = gr + GX[X]; let x = X + px[g], q = q0 + py[g]; if (q < 0) q = 0; else if (q >= rows) q = rows - 1; if (x < 0) x = join ? x + W : 0; else if (x >= W) x = join ? x - W : W - 1; from[X] = q * W + x; fromX[X] = x; }
@@ -871,7 +1056,7 @@ const BONES={A:'6|0,10 3,0 6,10|1.3,6.6 4.8,6.4',B:'5.5|0,0 0,10|(0,0 3.4,.2 4.8
 G:'6|(5.5,2 3.4,0 .9,1.6 0,5 1,8.6 3.4,10 5.5,8.6 5.9,5.8|3.5,5.7 5.9,5.7',H:'5.6|0,0 0,10|5.6,0 5.6,10|0,5 5.6,4.8',I:'.6|.3,0 .3,10',J:'4|(4,0 4.1,6.6 3,9.7 .9,9.5 0,7.4',K:'5.4|0,0 0,10|5,0 0,5.8|1.7,4.4 5.4,10',L:'4.6|0,0 0,10 4.7,10',M:'7|0,10 .5,0 3.5,6.6 6.5,0 7,10',N:'5.6|0,10 0,0 5.6,10 5.6,0',O:'6|(3,0 .8,1.5 0,5 .8,8.5 3,10 5.2,8.5 6,5 5.2,1.5 3,0',
 P:'5.2|0,0 0,10|(0,0 3.6,.3 5.2,2.8 3.6,5.4 0,5.6',Q:'6|(3,0 .8,1.5 0,5 .8,8.5 3,10 5.2,8.5 6,5 5.2,1.5 3,0|3.8,7 6.4,10.6',R:'5.5|0,0 0,10|(0,0 3.6,.3 5,2.7 3.4,5 0,5.2|2.4,5.2 5.5,10',S:'5|(4.9,1.7 3,0 .8,.9 .5,3.1 2.6,4.8 4.8,6.3 4.9,8.6 2.7,10 .1,8.5',T:'5.8|0,0 5.8,0|2.9,0 2.9,10',U:'5.6|(0,0 0,6.6 1,9.3 2.8,10 4.6,9.3 5.6,6.6 5.6,0',V:'5.8|0,0 2.9,10 5.8,0',W:'8|0,0 1.9,10 4,3.4 6.1,10 8,0',X:'5.6|0,0 5.6,10|5.5,0 .1,10',Y:'5.6|0,0 2.8,5 5.6,0|2.8,5 2.8,10',Z:'5.2|.1,0 5.2,0 0,10 5.3,10',
 0:'5.6|(2.8,0 .7,1.5 0,5 .7,8.5 2.8,10 4.9,8.5 5.6,5 4.9,1.5 2.8,0',1:'2.6|0,2 2,0 2,10',2:'5.2|(.2,2.4 2.5,0 4.9,1.8 4.2,4.6 0,10|0,10 5.3,10',3:'5|(.2,1.2 2.6,0 4.6,2 2,4.6|(2,4.6 4.9,6 4.6,9 2.4,10 0,8.6',4:'5.6|4.2,10 4.2,0 0,6.8 5.6,6.8',5:'5|4.7,0 .7,0 .3,4.6|(.3,4.6 2.6,3.7 4.9,6 4.4,9 2.2,10 0,8.7',6:'5.2|(4.6,.8 2.6,.2 .5,3.4 .2,7.4 2.5,10 4.9,8.3 4.8,5.5 2.6,4.4 .4,6.4',7:'5|0,0 5,0 1.6,10',8:'5.2|(2.6,0 .5,1.5 1,3.7 4.2,5.7 5,8 2.6,10 .2,8 1,5.7 4.2,3.7 4.7,1.5 2.6,0',9:'5.2|(4.8,3.6 2.6,5.6 .3,4 .6,1.2 2.7,0 4.8,1.6 4.9,4.4 3.6,10',
-'.':'.5|.2,9.9 .3,10','!':'.6|.5,0 .3,6.8|.2,9.8 .3,10',',':'.8|.6,9.6 0,11.4',"'":'.6|.4,0 .2,2.2','?':'4.4|(0,1.8 2.2,0 4.4,1.8 3.6,4 2.2,5 2.1,6.9|2.1,9.8 2.2,10','-':'2.8|0,5.4 2.8,5.2','+':'4.6|0,5.4 4.6,5.2|2.3,3 2.3,7.8',':':'.5|.2,3.6 .3,3.8|.2,8.6 .3,8.8','%':'6|5,0 1,10|(1.2,.6 .1,1.8 1.2,3 2.3,1.8 1.2,.6|(4.9,7 3.8,8.3 4.9,9.6 6,8.3 4.9,7','(':'1.8|(1.8,-.6 .2,2.6 .2,7.4 1.8,10.8',')':'1.8|(0,-.6 1.6,2.6 1.6,7.4 0,10.8','/':'3.4|3.4,0 0,10','=':'3.6|0,4 3.6,3.9|0,6.8 3.6,6.7',
+'.':'.5|.2,9.9 .3,10','!':'.6|.5,0 .3,6.8|.2,9.8 .3,10',',':'.8|.6,9.6 0,11.4',"'":'.6|.4,0 .2,2.2','?':'4.4|(0,1.8 2.2,0 4.4,1.8 3.6,4 2.2,5 2.1,6.9|2.1,9.8 2.2,10','"':'2.2|.3,0 .1,2.2|2,0 1.8,2.2','-':'2.8|0,5.4 2.8,5.2','+':'4.6|0,5.4 4.6,5.2|2.3,3 2.3,7.8',':':'.5|.2,3.6 .3,3.8|.2,8.6 .3,8.8','%':'6|5,0 1,10|(1.2,.6 .1,1.8 1.2,3 2.3,1.8 1.2,.6|(4.9,7 3.8,8.3 4.9,9.6 6,8.3 4.9,7','(':'1.8|(1.8,-.6 .2,2.6 .2,7.4 1.8,10.8',')':'1.8|(0,-.6 1.6,2.6 1.6,7.4 0,10.8','/':'3.4|3.4,0 0,10','=':'3.6|0,4 3.6,3.9|0,6.8 3.6,6.7',
 // small letters, joined up, for the packet
 a:'6.3|(5,6.2 3.7,5 1.7,5.8 .9,8 2,10 3.8,9.2 5,6.3|(5.1,5.2 4.8,8.5 5.5,9.9 7,8.4',d:'6.4|(5,6.4 3.7,5 1.7,5.8 .9,8 2,10 3.8,9.2 5,6.6|(6,-.4 5.2,5 4.9,8.5 5.6,9.9 7.1,8.4',e:'4.7|(-.3,8.6 2,8.1 3.9,6.5 3.2,5 1.6,5.5 .8,7.9 1.9,9.9 3.6,9.6 5.3,8.2',i:'2.4|(.9,5 .6,8.3 1.4,9.9 2.9,8.4|1.2,2.3 1.3,2.5',l:'2.8|(.2,7.6 2.6,3 2.3,-.3 1.1,1.6 .8,8 1.6,9.9 3.2,8.4',m:'9|(-.2,6.6 .8,5 1.2,6.2 1,10|(1,7.8 2.6,5 3.9,5.6 4,7.4 3.8,10|(3.9,7.8 5.4,5 6.9,5.5 7,7.4 6.9,9 7.8,9.9 9.4,8.4',n:'6|(-.2,6.6 .8,5 1.2,6.2 1,10|(1,7.8 2.6,5 4,5.5 4.1,7.3 4,9 4.8,9.9 6.4,8.4',p:'5.2|(.9,5 .9,9 .4,14|(.9,7.4 2.5,5 4.3,5.8 4.4,8.4 2.8,10 1,9.2',r:'4.6|(-.2,8 .9,4.8 1.4,5.8 3.3,5.5 3,8.2 3.6,9.9 5.2,8.4',s:'4|(-.3,8.6 1.6,6.2 2.1,4.7 2.5,6.6 3.3,8.4 2.2,10 .5,9.3|(2.4,10 3.6,9.5 4.6,8.3',t:'3.4|(2.2,1.2 1.3,8 2,9.9 3.9,8.4|(-.3,4.7 1.6,4.4 3.7,4.5',u:'6.2|(-.1,6.6 .8,5 .6,8 1.7,10 3.5,9 4.7,6|(4.9,5 4.6,8.4 5.3,9.9 6.8,8.4',
 h:'5.8|(-.2,7.6 2.2,3 2,-.2 1.1,1.6 .8,10|(.9,7.8 2.5,5 3.8,5.6 3.9,7.4 3.8,9 4.6,9.9 6.2,8.4',k:'5.4|(-.2,7.6 2.2,3 2,-.2 1.1,1.6 .8,10|(.9,7.4 2.8,5 3.8,5.8 2.4,7.4 1.2,7.6|(2,7.5 3.4,9.4 4.4,9.9 5.8,8.4','^M':'8.4|(0,9.4 1.4,9 2.2,4 2.8,0|(2.8,0 3.4,4 4.1,7|(4.1,7 5.4,3 6.9,0|(6.9,0 6.5,5 6.7,9 7.6,9.9 9,8.4','^L':'5.4|(4.7,2 4.2,-.6 2.3,0 2,3.6 1.9,7 .9,9.6 -.5,9.5 .3,8.4 2.6,9.6 4.4,10 6.2,8.4','^S':'5.2|(5.2,1.9 4,-.5 1.9,.4 1.9,3 4.2,5.2 4.7,8 2.6,10.1 .2,9.4 -.1,7.6|(3,10 4.4,9.8 5.8,8.4'};
@@ -900,8 +1085,9 @@ const script=(text,x,y,size,layers,o={})=>{const k=size/10,L=lay(text,o.gap??-.1
   layers.forEach(([ink,w,dx=0,dy=0])=>at(dx,dy,1,0,()=>{if(w)line(raw,ink,w+k*(o.pen??.92)*1.9);else fill(all,ink)}))});return L.width*k};
 // ---- blocks with slits, for op-art: every letter fills its whole box, and the box can be bent to fill any shape.
 // s: slits, thin at the far end. c: pieces cut away
-const SLIT={A:{s:['.5,1 .5,.66','.5,.2 .5,.46'],c:['0,0 .2,0 0,.3','1,0 .8,0 1,.3']},B:{s:['.3,.27 .68,.27','.3,.72 .7,.72','1,.49 .82,.49'],c:['.86,0 1,0 1,.14','1,.86 1,1 .86,1']},C:{s:['1,.5 .36,.5'],c:['0,0 .16,0 0,.16','0,.84 .16,1 0,1']},D:{s:['.45,.24 .45,.76'],c:['.7,0 1,0 1,.26','1,.74 1,1 .7,1']},E:{s:['1,.33 .36,.33','1,.67 .36,.67']},F:{s:['1,.3 .4,.3'],c:['.46,.62 1,.56 1,1 .46,1']},G:{s:['1,.3 .36,.34 .36,.68 .7,.68'],c:['0,0 .16,0 0,.16','0,.84 .16,1 0,1']},H:{s:['.5,0 .5,.38','.5,1 .5,.6']},I:{w:.48,s:[]},K:{s:['.66,0 .44,.4','.66,1 .44,.6','1,.5 .74,.5']},L:{w:.85,c:['.46,0 1,0 1,.66 .46,.62'],s:[]},M:{w:1.35,s:['.5,0 .5,.36','.33,1 .33,.34','.67,1 .67,.34']},N:{s:['.62,0 .66,.58','.38,1 .34,.42']},O:{s:['.5,.22 .5,.78'],c:['0,0 .34,0 0,.3','0,.7 .34,1 0,1','.66,0 1,0 1,.3','1,.7 1,1 .66,1']},
-P:{s:['.3,.3 .68,.3'],c:['.48,.64 1,.6 1,1 .48,1','.84,0 1,0 1,.16']},R:{s:['.3,.27 .68,.27','.5,1 .5,.64','1,.5 .8,.5'],c:['.84,0 1,0 1,.16']},S:{s:['1,.33 .32,.33','0,.67 .68,.67'],c:['0,0 .14,0 0,.14','1,.86 1,1 .86,1']},T:{s:[],c:['0,.36 .3,.36 .28,1 0,1','1,.36 .7,.36 .72,1 1,1']},U:{s:['.5,0 .5,.7'],c:['0,.84 .16,1 0,1','1,.84 1,1 .84,1']},V:{s:['.5,0 .5,.6'],c:['0,.5 .36,1 0,1','1,.5 1,1 .64,1']},Y:{s:['.5,0 .5,.36'],c:['0,.5 .26,.64 .26,1 0,1','1,.5 1,1 .74,1 .74,.64']},J:{w:.8,s:[],c:['0,0 .5,0 .5,.62 0,.58']},W:{w:1.35,s:['.5,1 .5,.64','.33,0 .33,.66','.67,0 .67,.66']},1:{w:.55,s:[],c:['0,.26 .34,.3 .34,1 0,1']},3:{s:['0,.33 .64,.33','0,.67 .64,.67'],c:['.84,0 1,0 1,.16','1,.84 1,1 .84,1']},'!':{w:.42,s:[],c:['0,.64 1,.66 1,.77 0,.75']},'?':{s:['0,.33 .6,.33'],c:['0,.5 .3,.5 .3,1 0,1','.7,.6 1,.55 1,1 .7,1','.3,.72 .7,.72 .7,.82 .3,.82']},'-':{w:.6,s:[],c:['0,0 1,0 1,.38 0,.38','0,.62 1,.62 1,1 0,1']},2:{s:['0,.33 .64,.33','1,.67 .36,.67'],c:['.84,0 1,0 1,.16']},8:{s:['.34,.27 .66,.27','.32,.72 .68,.72','0,.5 .16,.5','1,.5 .84,.5']}};
+const SLIT={X:{s:['.5,0 .5,.32','.5,1 .5,.68'],c:['0,.3 .27,.5 0,.7','1,.3 .73,.5 1,.7']},A:{s:['.5,1 .5,.66','.5,.2 .5,.46'],c:['0,0 .2,0 0,.3','1,0 .8,0 1,.3']},B:{s:['.3,.27 .68,.27','.3,.72 .7,.72','1,.49 .82,.49'],c:['.86,0 1,0 1,.14','1,.86 1,1 .86,1']},C:{s:['1,.5 .36,.5'],c:['0,0 .16,0 0,.16','0,.84 .16,1 0,1']},D:{s:['.45,.24 .45,.76'],c:['.7,0 1,0 1,.26','1,.74 1,1 .7,1']},E:{s:['1,.33 .36,.33','1,.67 .36,.67']},F:{s:['1,.3 .4,.3'],c:['.46,.62 1,.56 1,1 .46,1']},G:{s:['1,.3 .36,.34 .36,.68 .7,.68'],c:['0,0 .16,0 0,.16','0,.84 .16,1 0,1']},H:{s:['.5,0 .5,.38','.5,1 .5,.6']},I:{w:.48,s:[]},K:{s:['.66,0 .44,.4','.66,1 .44,.6','1,.5 .74,.5']},L:{w:.85,c:['.46,0 1,0 1,.66 .46,.62'],s:[]},M:{w:1.35,s:['.5,0 .5,.36','.33,1 .33,.34','.67,1 .67,.34']},N:{s:['.62,0 .66,.58','.38,1 .34,.42']},O:{s:['.5,.22 .5,.78'],c:['0,0 .34,0 0,.3','0,.7 .34,1 0,1','.66,0 1,0 1,.3','1,.7 1,1 .66,1']},
+P:{s:['.3,.3 .68,.3'],c:['.48,.64 1,.6 1,1 .48,1','.84,0 1,0 1,.16']},R:{s:['.3,.27 .68,.27','.5,1 .5,.64','1,.5 .8,.5'],c:['.84,0 1,0 1,.16']},S:{s:['1,.33 .32,.33','0,.67 .68,.67'],c:['0,0 .14,0 0,.14','1,.86 1,1 .86,1']},T:{s:[],c:['0,.36 .3,.36 .28,1 0,1','1,.36 .7,.36 .72,1 1,1']},U:{s:['.5,0 .5,.7'],c:['0,.84 .16,1 0,1','1,.84 1,1 .84,1']},V:{s:['.5,0 .5,.6'],c:['0,.5 .36,1 0,1','1,.5 1,1 .64,1']},Y:{s:['.5,0 .5,.36'],c:['0,.5 .26,.64 .26,1 0,1','1,.5 1,1 .74,1 .74,.64']},J:{w:.8,s:[],c:['0,0 .5,0 .5,.62 0,.58']},W:{w:1.35,s:['.5,1 .5,.64','.33,0 .33,.66','.67,0 .67,.66']},1:{w:.55,s:[],c:['0,.26 .34,.3 .34,1 0,1']},3:{s:['0,.33 .64,.33','0,.67 .64,.67'],c:['.84,0 1,0 1,.16','1,.84 1,1 .84,1']},'!':{w:.42,s:[],c:['0,.64 1,.66 1,.77 0,.75']},'?':{s:['0,.33 .6,.33'],c:['0,.5 .3,.5 .3,1 0,1','.7,.6 1,.55 1,1 .7,1','.3,.72 .7,.72 .7,.82 .3,.82']},'-':{w:.6,s:[],c:['0,0 1,0 1,.38 0,.38','0,.62 1,.62 1,1 0,1']},2:{s:['0,.33 .64,.33','1,.67 .36,.67'],c:['.84,0 1,0 1,.16']},8:{s:['.34,.27 .66,.27','.32,.72 .68,.72','0,.5 .16,.5','1,.5 .84,.5']},
+6:{s:['1,.3 .36,.3','.34,.7 .66,.7'],c:['0,0 .16,0 0,.16','1,.84 1,1 .84,1']},Q:{s:['.5,.22 .5,.72','.62,1 .72,.72'],c:['0,0 .34,0 0,.3','0,.7 .34,1 0,1','.66,0 1,0 1,.3']},Z:{s:['0,.33 .5,.33','1,.67 .5,.67'],c:[]},'.':{w:.36,s:[],c:['-.1,-.1 1.1,-.1 1.1,.72 -.1,.72']},',':{w:.36,s:[],c:['-.1,-.1 1.1,-.1 1.1,.68 -.1,.68','-.1,.82 .5,1.1 -.1,1.1']},"'":{w:.34,s:[],c:['-.1,.36 1.1,.36 1.1,1.1 -.1,1.1']},'"':{w:.6,s:[],c:['-.1,.36 1.1,.36 1.1,1.1 -.1,1.1','.4,-.1 .6,-.1 .6,.5 .4,.5']}};
 // warp(u 0..1, v 0..1) -> [x, y]
 const block=(text,warp,ink,gapInk,o={})=>{const L=[];let x=0;for(const ch of text){if(ch===' '){x+=o.space??.35;continue}const d=SLIT[ch],w=d.w||1;L.push([d,x,w]);x+=w+(o.gap??.09)}const tot=x-(o.gap??.09),T=o.slit??.085;
  const go=(x0,w,p)=>p.map(([a,b])=>warp((x0+a*w)/tot,b)),num=s=>s.split(' ').map(q=>q.split(',').map(Number)),dense=(p,open)=>hand(p,0,.06,open);
@@ -1005,7 +1191,7 @@ root.Letters = { write, widthOf, fat, hollow, script, block, scraps, wide, SLIT 
   const boom = (cx, cy, word, big, a, b, c, s) => { seed(s); const S = (u, v) => { seed(s); return star(cx, cy, u, v, 13, .12, .1, .66); }, p = S(300 * big, 190 * big), q = S(250 * big, 158 * big); shade(p, () => { line(p, X, 11, { join: 'miter' }); fill(p, a); }, 9, 12); fill(q, b); fill(S(186 * big, 112 * big), c); if (word) fat(word, cx, cy - 36 * big, 62 * big, { line: a, fill: c, glint: Z }, { al: .5, gap: 4.6, deep: 0, lw: 7, r: -.05 }); };
   const THING = {
     speakers: { w: 350, h: 450, draw: [() => speaker(-8, 110, 184, 168, .03, GR, { look: [-.8, -.5], open: .55, lid: .4, tilt: 5 }), () => speaker(4, -84, 194, 200, -.05, CY, { look: [-.9, .4], tongue: 1, e: [1.2, .9] })] },
-    hand: { w: 320, h: 400, draw: [() => { // five fingers and a face: it has been up a long time
+    hand: { w: 410, h: 430, draw: [() => { // five fingers and a face: it has been up a long time
       const f = [[-84, -10, -.5, 104, 21], [-44, -44, -.18, 138, 22], [4, -54, .04, 146, 23], [50, -40, .24, 124, 21], [86, 46, 1, 92, 22]].map(([x, y, a, l, w]) => smooth([[-w, 30], [-w, -l * .5], [-w * .9, -l * .88], [0, -l], [w * .9, -l * .88], [w, -l * .5], [w, 30]].map(([u, v]) => [x + u * cos(a) - v * sin(a), y + u * sin(a) + v * cos(a)]), true, 5)), p = smooth([[-100, 0], [-92, -50], [0, -72], [84, -50], [104, 10], [88, 80], [54, 118], [56, 190], [-50, 190], [-50, 118], [-92, 76]], true, 6), all = [...f, p];
       at(13, 17, 1, 0, () => all.forEach(q => { line(q, X, 15); fill(q, X); })); all.forEach(q => line(q, Z, 24)); all.forEach(q => line(q, X, 12)); all.forEach(q => fill(q, Y)); for (const q of f) clip(q, () => line(q, OR, 11)); for (const [x, y] of [[-132, -88], [-70, -164], [10, -182], [84, -150]]) line(smooth([[x - 5, y + 32], [x + 4, y + 36], [x + 13, y + 32]], false, 4), X, 3, { open: true });
     }, () => { eye(-36, -6, 31, { look: [.4, -.8], lid: .18, tilt: 4, cover: Y }); eye(38, -8, 26, { look: [-.1, -.9], lid: .3, tilt: -5, cover: Y }); mouth(4, 62, 33, 25, { tongue: 1 }); const c = [[-62, 142], [64, 138], [66, 172], [-64, 174]]; line(c, X, 9); fill(c, PK); line([[-58, 156], [60, 153]], Z, 4, { open: true }); }] },
@@ -1317,6 +1503,16 @@ root.Letters = { write, widthOf, fat, hollow, script, block, scraps, wide, SLIT 
     poly(d, ring(0, 0, r * .26, 10), c.line);
   }
 
+  // The k-hole, cut from torn paper: rings in rings, each turned a little further and smaller, down to black. Three ready-made pictures (outer, middle, inner), so the deep ones can turn faster.
+  const WELL = 165, FLAT = .82, WIDE = 3.18; // units from the middle to the rim; how flat it lies
+  function well(d, part, c) { // part 0: the outer rings, 1: the middle ones, 2: the last ones and the black
+    const second = c.a !== c.line ? c.a : c.side && c.side !== c.line ? c.side : c.paper;
+    const torn = (r, j, ink) => { const p = []; for (let i = 0; i < 46; i++) { const a = i / 46 * TAU, arm = (a * 3 / TAU + j * .33) % 1, q = WELL * r * (1 + .28 * arm + .03 * Math.sin(i * 7.3 + j * 3)); p.push([Math.cos(a) * q, Math.sin(a) * q]); } poly(d, p, ink); };
+    const ring1 = j => { torn(Math.pow(.83, j), j * .55, j % 2 ? c.line : j % 4 ? second : c.paper); if (j % 2) for (let i = 0; i < 16 - j; i++) { const a = hash(i + j * 50) * TAU, r = WELL * Math.pow(.83, j) * (.9 + .16 * hash(i + j * 70)), s = 1 + 2 * hash(i + j * 90); poly(d, [[Math.cos(a) * r, Math.sin(a) * r], [Math.cos(a) * r + s * 2, Math.sin(a) * r - s], [Math.cos(a) * r + s, Math.sin(a) * r + s]], c.paper); } }; // where the ink didn't take
+    if (part === 0) { torn(1.2, 0, c.line); torn(1.14, 0, c.paper); torn(1.07, 0, c.line); for (const j of [0, 1, 2, 3]) ring1(j); } else if (part === 1) for (const j of [4, 5, 6]) ring1(j);
+    else { ring1(7); ring1(8); torn(.27, 5, c.paper); torn(.235, 5.3, '#050308'); }
+  }
+
   // ---- comedown land: drawn in greys, then put through a worn-out copier ----
   function warehouse(k) {
     const wpx = Math.round(TILE * k), kk = wpx / TILE, hpx = Math.round(TALL * k), c = canvas(wpx, hpx), d = c.getContext('2d', { alpha: false, willReadFrequently: true });
@@ -1377,21 +1573,24 @@ root.Letters = { write, widthOf, fat, hollow, script, block, scraps, wide, SLIT 
 
   const HUGE = '0123456789: apm', SIZE = { huge: 47, tiny: 11.5, small: 18, big: 27 }, FONT = "abcdefghijklmnopqrstuvwxyz0123456789+:!?.,'-", TOP0 = .36, TOP1 = 1.32, PILLS = [-.72, -.6, -.46, -.6], LEAN = [-.1, .12];
   // What every hour needs, in the order it is printed. Words: what the game can say; * after it means loud.
-  const SKY = ['low', 'strip', 'edge1', 'mid', 'edge2', 'thing', 'cloud0', 'cloud1', 'small', 'big', 'w1 Made it!', 'name', 'tiny'], WORDS = ['Only just!', 'Show-off!', 'Jump in', '1 loop!*', '2 loops!*', '3 loops!*', 'Go go go!*', 'Tripping', 'balls*', 'Big loop', 'Long trip', 'Missed!', '3 loops first!*'], SEA = ['sea0-0', 'sea1-0', 'sea0-1', 'sea1-1'], RUSH = ['w1.5 Whoosh*', 'w1.5 Faster'];
+  const SKY = ['low', 'strip', 'edge1', 'mid', 'edge2', 'thing', 'cloud0', 'cloud1', 'small', 'big', 'w1 Made it!', 'name', 'tiny'], WORDS = ['Only just!', 'Show-off!', 'Jump in', '1 loop!*', '2 loops!*', '3 loops!*', 'Go go go!*', 'Big loop', 'Long trip', 'Missed!', '3 loops first!*'], SEA = ['sea0-0', 'sea1-0', 'sea0-1', 'sea1-1'], RUSH = ['w1.5 Whoosh*', 'w1.5 Faster'];
 
+  const SCORED = ['Pills', 'Tablets', 'Loops', 'Biggest loop', 'Trips', 'K-holes', 'Jumps', 'Flyers']; // what is counted after a crash
+  const star = name => root.Hours[name].theme === 'comic' ? '' : '*'; // these words are printed loud, but the comic's loud yellow would drown in its yellow sky
   const told = {}; // how often each hour has had its say
   function create(k, S, old, U = 1) { // k: screen dots per unit. S: page pixels per unit. U: how big words are. old: the world so far, when a slow phone goes over to a coarser picture: what is costly to print is copied smaller, not printed again
     const dots = k / S, kk = k / PX, wide = Math.round(TILE * k), s = S / PX, art = { copy: null, shaft: null, tears: null, old }; if (old) { old.art.old = null; if (old.k < k) art.old = old = null; }
-    const smaller = (c, w, h) => { const n = canvas(w, h), d = n.getContext('2d'); d.imageSmoothingEnabled = true; d.drawImage(c, 0, 0, n.width, n.height); return Object.assign(n, { uw: c.uw, uh: c.uh, ox: c.ox, oy: c.oy, glyphs: c.glyphs, width2: c.width2 }); };
+    const smaller = (c, w, h) => { const n = canvas(w, h), d = n.getContext('2d'); d.imageSmoothingEnabled = true; d.drawImage(c, 0, 0, n.width, n.height); return Object.assign(n, { uw: c.uw, uh: c.uh, ox: c.ox, oy: c.oy, glyphs: c.glyphs, width2: c.width2, lines: c.lines }); };
     // The slow part comes after the first picture is on screen.
     const ready = () => { if (!art.copy) { tears(); const had = old && old.art.copy; art.copy = had ? smaller(had, wide, TALL * k) : warehouse(k); art.shaft = had ? smaller(old.art.shaft, 620 * k, 900 * k) : shaft(k); } };
 
     // ---- an hour: its theme, and its pieces as they come off the press. Only the hour on screen and the next are kept.
     const TILED = [...SKY.slice(0, 8), ...SEA], hours = {}; let W = 844, H = 390;
+    const { STAGES, FELL } = root.Stages, WARNING = ['Look out for', 'the k-hole!'], holed = name => STAGES.some(s => s.sky === name && s.holes > 0), fellOf = name => FELL[STAGES.filter(s => s.holes > 0).findIndex(s => s.sky === name) % FELL.length]; // the sign for who falls into a k-hole in this hour
     function hour(name) {
       if (hours[name]) return hours[name];
       const h = root.Hours[name], T = root.Themes[h.theme](h), had = old && old.hours[name];
-      return hours[name] = { name, h, T, c: {}, jobs: {}, art: {}, from: had && had.c, todo: name === 'dawn' ? ['six', 'blink', 'low', 'strip', 'thing', 'cloud0', 'cloud1', 'edge1', 'small', 'big', 'mid', 'edge2', 'w0.5 Next night*', 'w1 Best night yet!*'] : [...SKY, 'top', ...WORDS.map(w => 'w1 ' + w), 'pills', ...SEA.slice(0, 2), ...RUSH, 'huge', 'verdict', ...SEA.slice(2)] };
+      return hours[name] = { name, h, T, c: {}, jobs: {}, art: {}, well: holed(name), from: had && had.c, todo: name === 'dawn' ? ['six', 'blink', 'low', 'strip', 'thing', 'cloud0', 'cloud1', 'edge1', 'small', 'big', 'mid', 'edge2', 'w0.5 Next*', 'w0.5 Next night*', 'w1 Best night yet!*'] : [...SKY, 'top', ...WORDS.map(w => 'w1 ' + w), 'pills', ...(holed(name) ? ['w1 ' + WARNING[0], 'w1 ' + WARNING[1] + '*', 'w1 ' + fellOf(name) + '*'] : []), ...SEA.slice(0, 2), ...RUSH, 'huge', 'slam', ...SEA.slice(2), ...SCORED.map(w => 'w0.6 ' + w + star(name)), 'w0.6 New best!*', 'w0.6 Best night yet!*'] };
     }
     const wordOf = key => { const [, z, text, loud] = key.match(/^w([\d.]+) (.*?)(\*?)$/); return { z: +z, text, loud: !!loud }; };
     function spec(t, key) { // what to print, and how big
@@ -1402,7 +1601,8 @@ root.Letters = { write, widthOf, fat, hollow, script, block, scraps, wide, SLIT 
 if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, press, draw: root.Drift.tilt(t.name, +key[3], T.drift)(LEAN[+key[5]]) };
       if (key === 'six') { const [w, h, x, y, z, no] = at6; return { ...root.Six.sheet(w, h, x, y, no), k: dots * z }; }
       if (key === 'blink') return { ...root.Six.blink, k: dots * at6[4] };
-      if (key === 'verdict') return { ...verdict(T, t.name), k: dots * U, press };
+      if (key === 'slam') return { ...bigWords(T, [t.h.time, null, sayOf(t.name)]), k: dots, press };
+      if (key === 'party') return { ...bigWords(T, ['Best night', 'yet!']), k: dots, press };
       if (key === 'name') return { ...T.name, k: dots * U, press };
       if (SIZE[key]) return font(T, key);
       if (key[0] === 'w') { const { z, text, loud } = wordOf(key), q = T.word(text, loud); return { ...q, k: dots * U * z, press }; }
@@ -1418,8 +1618,8 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
     function work(t, key) { // one step of it; true: more to do
       if (t.c[key] || key === 'pills' && !pillsOf(t)) return false; if (key === 'pills') return pillStep(t);
       let had = old && (old.U === U && old.seen() === W + 'x' + H || TILED.includes(key)) ? carry(t, key) : null; if (had) { t.c[key] = had; if (key === 'top') { had.W = W; had.H = H; } return false; }
-      const sp = t.jobs[key] ? null : spec(t, key), job = t.jobs[key] || (t.jobs[key] = Object.assign(Press.piece(sp), { glyphs: sp.glyphs, width2: sp.width })); job.step(); if (!job.done) return true;
-      t.c[key] = Object.assign(job.c, { glyphs: job.glyphs, width2: job.width2 }); delete t.jobs[key]; if (key === 'top') { job.c.W = W; job.c.H = H; } return false;
+      const sp = t.jobs[key] ? null : spec(t, key), job = t.jobs[key] || (t.jobs[key] = Object.assign(Press.piece(sp), { glyphs: sp.glyphs, width2: sp.width, lines: sp.lines })); job.step(); if (!job.done) return true;
+      t.c[key] = Object.assign(job.c, { glyphs: job.glyphs, width2: job.width2, lines: job.lines }); delete t.jobs[key]; if (key === 'top') { job.c.W = W; job.c.H = H; } return false;
     }
     const need = (t, key) => { while (work(t, key)); return t.c[key]; }, have = (t, key) => t.c[key] || null;
     // What the sky is made of is never waited for: until it is off the press there is plain colour, and it goes to the front of the queue
@@ -1429,6 +1629,8 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
       W = w; H = h; if (urgent) { ms = Math.max(ms, 7); if (hours[first]) names = [first, ...names]; urgent = false; } const from = performance.now(); for (const n of names) { const t = hour(n); while (t.todo.length) { const key = t.todo[0]; if (t.c[key]) { t.todo.shift(); continue; } if (!work(t, key)) t.todo.shift(); if (performance.now() - from >= ms) return true; } }
       if (names.length > 1 && art.old) art.old = old = null; return false;
     }
+    // The line the next trip will start with, in the hands of these hours: in time, but only that one, or every hour would carry two dozen plates.
+    const wants = (names, [quiet, loud]) => { for (const n of names) { const t = hour(n); for (const key of ['w1 ' + quiet, 'w1 ' + loud + '*']) if (!t.c[key] && !t.todo.includes(key)) t.todo.splice(Math.min(t.todo.length, 1), 0, key); } };
     const whole = name => { const t = hour(name); for (const key of ['low', 'strip', 'small', 'big', 'name']) need(t, key); return t; };
     const keepOnly = names => { for (const n in hours) if (!names.includes(n)) { for (const key in hours[n].c) { const c = hours[n].c[key]; c.width = c.height = 1; } delete hours[n]; } }; // give the memory back at once, not when the phone gets round to it
     const weigh = () => { let n = 0; const add = c => { if (c && c.width) n += c.width * c.height * 4; }; for (const h in hours) { Object.values(hours[h].c).forEach(add); Object.values(hours[h].art).forEach(add); } add(art.copy); add(art.shaft); return n / 1e6; }; // for the tests
@@ -1489,7 +1691,7 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
         d.fill(); }
       const gap = 1900, way = 2.5, keys = [RUSH[0], 'sea0-0', RUSH[1], 'cloud1', 'sea1-0', 'cloud0'];
       for (let i = Math.floor((v.cx * way + (v.l - v.ox) / S) / gap) - 1; ; i++) {
-        const px = (i * gap - v.cx * way) * S + v.ox; if (px > v.r + 500 * S) break; const key = keys[wrapped(i, keys.length)], p = have(t, key); if (!p) continue;
+        const px = (i * gap - v.cx * way) * S + v.ox; if (px > v.r + 500 * S) break; const key = keys[wrapped(i, keys.length)], p = have(t, key); if (!p || v.hush && key[0] === 'w') continue;
         const word = key[0] === 'w', k2 = word ? 1 : 1.7, w = p.width / dots * k2 * 1.25, h = p.height / dots * k2, y = (i & 1 ? v.H * .8 : v.H * .33) + uy * 30; if (px < v.l - w || px > v.r + w) continue; // stretched a little: too quick to see sharply
         for (const [ink, e] of [[c.line, 2.4], [c.paper, 0]]) { d.fillStyle = ink; d.beginPath(); for (let j = -1; j < 2; j++) wedge(d, px + w * .3, y + j * h * .28, 1, -uy * .2, (speed * .34 + 60 * j + e * 8) * S * m.power, (7 + e) * S); d.fill(); }
         d.drawImage(p, snap(px - w / 2), snap(y - h / 2), w, h);
@@ -1520,11 +1722,41 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
     const light = (v, x, floor) => { if (art.shaft) v.d.drawImage(art.shaft, x - 310 * S, floor - 800 * S, 620 * S, 900 * S); };
     // Pills, tablets, balls: cut, not pressed, in this hour's inks; each once, the first time it is needed or a little before
     const make = (t, id, f) => t.art[id] || (t.art[id] = f(t.T.pill));
-    const pillCut = (t, kind, i) => make(t, kind + i, c => kind === 'pill' ? sprite(k, 112, 112, d => { d.scale(1.6, 1.6); capsule(d, 11, c.a, true, PILLS[i], 0, c); }) : kind === 'boost' ? sprite(k, 194, 194, d => { d.scale(1.15, 1.15); capsule(d, 21, c.green, true, PILLS[i], .1 + (i % 2) * .22, c); }) : sprite(k, 132, 132, d => { d.scale(1.14, 1.14); capsule(d, 17, c.a, true, PILLS[i], 0, c); }));
+    const pillCut = (t, kind, i) => make(t, kind + i, c => kind === 'pill' ? sprite(k, 112, 112, d => { d.scale(1.44, 1.44); capsule(d, 11, c.a, true, PILLS[i], 0, c); }) : kind === 'boost' ? sprite(k, 194, 194, d => { d.scale(1.035, 1.035); capsule(d, 21, c.green, true, PILLS[i], .1 + (i % 2) * .22, c); }) : sprite(k, 132, 132, d => { d.scale(1.026, 1.026); capsule(d, 17, c.a, true, PILLS[i], 0, c); }));
     const lastInk = name => make(hour(name), 'dots', c => { const q = canvas(5.5 * k, 5.5 * k), d = q.getContext('2d'); d.fillStyle = c.last || c.a; d.fillRect(0, 0, q.width, q.height); d.fillStyle = 'rgba(255,255,255,.66)'; d.beginPath(); d.arc(q.width / 2, q.height / 2, q.width * .2, 0, TAU); d.fill(); return q; }); // what is left of the cat's ink once it has landed
-    const pillsOf = t => t.art.boost3 && t.art.high3 ? null : t, pillStep = t => { for (const kind of ['pill', 'boost', 'high']) for (let i = 0; i < 4; i++) if (!t.art[kind + i]) { pillCut(t, kind, i); return true; } return false; };
-    function pill(v, x, y, big, seed, high, tab, name) { const t = hour(name); if (tab) return tablet(v, x, y, high ? 42 : 39, tab, Math.floor(v.clock * 3 + seed) & 3, name); put(v, pillCut(t, big ? 'boost' : high ? 'high' : 'pill', Math.floor(v.clock * (big ? 3.5 : 4) + seed) & 3), x, y); }
+    const wellCut = (t, i) => make(t, 'well' + i, c => sprite(k, ...Array(2).fill(Math.ceil(WELL * [WIDE, 1.26, .74][i])), d => well(d, i, c)));
+    const pillsOf = t => t.art.boost3 && t.art.high3 && (!t.well || t.art.well2) ? null : t, pillStep = t => { if (t.well) for (let i = 0; i < 3; i++) if (!t.art['well' + i]) { wellCut(t, i); return true; } for (const kind of ['pill', 'boost', 'high']) for (let i = 0; i < 4; i++) if (!t.art[kind + i]) { pillCut(t, kind, i); return true; } return false; };
+    function pill(v, x, y, big, seed, high, tab, name) { const t = hour(name); if (tab) return tablet(v, x, y, high ? 38 : 35, tab, Math.floor(v.clock * 3 + seed) & 3, name); put(v, pillCut(t, big ? 'boost' : high ? 'high' : 'pill', Math.floor(v.clock * (big ? 3.5 : 4) + seed) & 3), x, y); }
     function tablet(v, x, y, r, shape, turn, name) { put(v, make(hour(name), shape + r + turn, c => sprite(k, r * 3.6, r * 3.6, d => root.Tablet(d, poly, r, shape, [-.22, -.05, .14, -.05][turn], c.top ? c : null))), x, y); }
+    // The k-hole. size: 1 is open, less is one that has lost its hold. The deeper a ring, the faster it turns and the more it keeps to the middle of the screen, so it looks deep.
+    function hole(v, x, y, size, seed, shut) { // shut: taped over, it has let go of him
+      const R = WELL * S * size; if (x < v.l - R * 2.2 || x > v.r + R * 2.2 || y < v.t - R * 2.2 || y > v.b + R * 2.2) return;
+      const d = v.d, t = hour(v.name), c = t.T.pill, p = [new Path2D(), new Path2D()], edge = [new Path2D(), new Path2D()], lx = clamp1((v.W * .5 - x) / v.W) * R * .34, ly = clamp1((v.H * .5 - y) / v.H) * R * .26;
+      for (let i = 0; i < (shut ? 0 : 18); i++) { // scraps drawn in from all round, turning as they go
+        const u = (hash(i + seed) + v.clock * (.28 + .2 * hash(i + 40))) % 1, a = i * 2.4 + u * 1.1, far = R * (2.15 - 1.15 * u * u), long = R * (.16 + .3 * u), w = R * .035 * Math.min(1, u * 5) * (1 + (i % 3) * .5), X = x + Math.cos(a) * far, Y = y + Math.sin(a) * far * FLAT, b = a + .5, e = far - long, X2 = x + Math.cos(b) * e, Y2 = y + Math.sin(b) * e * FLAT, q = Math.hypot(X2 - X, Y2 - Y) || 1, nx = -(Y2 - Y) / q * w, ny = (X2 - X) / q * w;
+        path([[X, Y], [X2 + nx, Y2 + ny], [X2 - nx, Y2 - ny]], p[i % 2]); const k2 = 1 + 2 * S / Math.max(w, .5), ex = (X2 - X) / q * 2 * S, ey = (Y2 - Y) / q * 2 * S; path([[X - ex * 2, Y - ey * 2], [X2 + nx * k2 + ex, Y2 + ny * k2 + ey], [X2 - nx * k2 + ex, Y2 - ny * k2 + ey]], edge[i % 2]); // the edge is a second, larger cut: far cheaper than a line round it
+      }
+      for (const [q, ink] of [[edge[0], c.line], [edge[1], c.paper], [p[0], c.paper], [p[1], c.line]]) { d.fillStyle = ink; d.fill(q); }
+      // The rings are turned and laid on each other 12 times a second, like everything cut from paper here, into one picture; in between that is only copied, which costs a third.
+      const beat = Math.floor(v.clock * 12), w = Math.ceil(WELL * WIDE * size * S * dots / 2) * 2, h = Math.ceil(w * FLAT / 2) * 2, is = [t.name, beat, seed, size > .99 ? 1 : size.toFixed(2), shut].join(); let m = turned.find(m => m.is === is);
+      if (!m) { m = turned.find(m => m.seed === seed && m.name === t.name) || (turned.length < 3 ? (turned.push({ c: canvas(8, 8) }), turned[turned.length - 1]) : turned.reduce((a, b) => a.at < b.at ? a : b)); Object.assign(m, { is, seed, name: t.name }); const e = m.c.getContext('2d'); if (m.c.width !== w || m.c.height !== h) { m.c.width = w; m.c.height = h; } else { e.setTransform(1, 0, 0, 1, 0, 0); e.clearRect(0, 0, w, h); }
+        e.imageSmoothingEnabled = false; for (let i = 0; i < 3; i++) { const c2 = wellCut(t, i), z = c2.uw * S * size, a = beat / 12 * [.3, .6, 1.1][i] + seed; e.setTransform(dots, 0, 0, dots, w / 2, h / 2); e.translate(lx * [0, .45, 1][i], ly * [0, .45, 1][i]); e.scale(1, FLAT); e.rotate(a); e.drawImage(c2, -z / 2, -z / 2, z, z); }
+        if (shut) { e.setTransform(dots, 0, 0, dots, w / 2, h / 2); for (const a of [.62, -.5]) { e.save(); e.rotate(a); const l = R * 1.2, b = R * .21; poly(e, [[-l, -b], [l, -b * .8], [l * .95, b], [-l * .97, b * .85]], c.line, 9 * S); poly(e, [[-l, -b], [l, -b * .8], [l * .95, b], [-l * .97, b * .85]], c.paper); e.restore(); } } } // taped over with two strips of paper
+      m.at = v.clock; d.drawImage(m.c, snap(x - w / dots / 2), snap(y - h / dots / 2), w / dots, h / dots);
+    }
+    const turned = []; // { c: the picture, is: what is on it }: at most three holes are on screen
+    const clamp1 = a => Math.max(-.5, Math.min(.5, a));
+    // Power going down it: cut pieces run from him to the middle, more the harder it pulls.
+    function drain(v, x0, y0, x1, y1, suck) {
+      const d = v.d, n = Math.round(6 + 8 * suck), dx = x1 - x0, dy = y1 - y0, far = Math.hypot(dx, dy) || 1, ux = dx / far, uy = dy / far, p = [new Path2D(), new Path2D()];
+      for (let i = 0; i < n; i++) { const u = (i / n + v.clock * 1.5) % 1 * .72 + .12, off = Math.sin(i * 2.3) * 62 * S * (1 - u), X = x0 + dx * u - uy * off, Y = y0 + dy * u + ux * off, long = (52 + 46 * u) * S, w = (17 - 9 * u) * S * Math.min(1, u * 6 + .3); path([[X - uy * w, Y + ux * w], [X + ux * long, Y + uy * long], [X + uy * w, Y - ux * w]], p[i % 2]); }
+      d.lineJoin = 'miter'; d.strokeStyle = v.ink.line; d.lineWidth = 6 * S; d.stroke(p[0]); d.stroke(p[1]); d.fillStyle = v.ink.paper; d.fill(p[0]); d.fillStyle = v.ink.a === v.ink.line ? v.ink.paper : v.ink.a; d.fill(p[1]);
+    }
+    // Falling like a stone: cut lines stand in the air over him, pointing back to where he came from.
+    function plunge(v, x, y, k) {
+      const d = v.d, p = new Path2D(); for (let i = 0; i < 5; i++) { const X = x + (i - 2) * 42 * S, low = y - (70 + 22 * (2 - Math.abs(i - 2)) + 14 * (Math.floor(v.clock * 12 + i) % 2)) * S, w = 9 * S; path([[X - w, low], [X - 14 * S, low - (110 + 50 * ((i * 2) % 3)) * k * S], [X + w, low]], p); }
+      d.lineJoin = 'miter'; d.strokeStyle = v.ink.line; d.lineWidth = 7 * S; d.stroke(p); d.fillStyle = v.ink.paper; d.fill(p);
+    }
     // A bigger ring of wedges for a landed loop: `k` sets how far it flies.
     function burstBig(v, x, y, t, k) {
       if (t >= 1) return; const p = new Path2D(), n = 10 + Math.round(k * 2), r0 = (90 + 190 * k * t) * S, r1 = r0 + (50 + 45 * k) * (1 - t) * S, w = (10 + 3 * k) * (1 - t) * S;
@@ -1581,32 +1813,222 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
       const c = need(hour(name), SIZE[big] ? big : big ? 'big' : 'small'), { at, pad, size } = c.glyphs, q = c.width / c.uw, gap = size * .3, h = c.height, list = text.toLowerCase(); let w = 0; for (const ch of list) w += (at[ch] ? at[ch][1] : size * .34) + gap; w -= gap;
       let X = x - w * U * side, i = 0; for (const ch of list) { const a = at[ch]; if (a) { const from = Math.round(a[0] * q), n = Math.round((a[1] + pad * 2) * q); d.drawImage(c, from, 0, n, h, snap(X - pad * U), snap(y - h / dots / 2 + (i++ % 2 ? .7 : -.7) * U), n / dots, h / dots); } X += ((a ? a[1] : size * .34) + gap) * U; } return w * U;
     }
-    // what the flyer says when the night ends on the floor: two lines on a scrap, another one each time
-    function verdict(T, name) { const all = root.Verdicts[name], text = all[(told[name] || 0) % all.length], size = 17, words = text.split(' '), wrap = most => { const l = ['']; for (const w of words) { const t = l[l.length - 1]; if (t && Letters.widthOf(t + ' ' + w, size) > most) l.push(w); else l[l.length - 1] = t ? t + ' ' + w : w; } return l; }; let lines = wrap(262); for (let most = 250; most > 90; most -= 12) { const l = wrap(most); if (l.length > lines.length) break; lines = l; } // lines of about the same length, no lonely word
-      const w = Math.max(...lines.map(l => Letters.widthOf(l, size))) + 30, h = lines.length * 26 + 18, { fill, line, at, hand, box } = Press, { Z, X } = root.Shapes;
-      return { w: w + 26, h: h + 26, width: w, draw: [() => { const p = hand(box(10, 9, w, h), 2, 14); at(5, 7, 1, 0, () => { line(p, X, 4); fill(p, X); }); line(p, Z, 9); fill(p, T.loud); line(p, X, 3.4); }, ...lines.map((l, i) => () => { Press.seed(i + 9); Letters.write(l, 25, 20 + i * 26, size, X, { w: 3.9 }); })] }; }
-    const verdictOf = name => name in root.Verdicts ? ask(hour(name), 'verdict') : null, another = name => { told[name] = (told[name] || 0) + 1; const t = hours[name]; if (t) { delete t.c.verdict; delete t.jobs.verdict; if (!t.todo.includes('verdict')) t.todo.push('verdict'); } };
+    // What the flyer says when the night ends on the floor, another one each time. It fills the screen: the hour, then the words in as many lines as make them biggest.
+    const sayOf = name => { const all = root.Verdicts[name]; return all[(told[name] || 0) % all.length]; };
+    // Words as big as the screen takes, in the theme's own letters. They are printed under each other on one sheet (`lines`: where each is) and put in their places by `slam`. null: the text after it may be broken into lines
+    function bigWords(T, list) {
+      const free = list.indexOf(null), head = free < 0 ? list : list.slice(0, free), words = free < 0 ? [] : list[free + 1].split(' '), wide = W * .9, tall = H * .93, PITCH = .7; let best = null;
+      for (let n = free < 0 ? 0 : 1; n <= Math.min(4, words.length); n++) {
+        let broken = []; const all = words.join(' ').length; for (let most = all / n; n && most <= all; most++) { broken = ['']; for (const w of words) { const l = broken[broken.length - 1]; if (l && (l + ' ' + w).length > most) broken.push(w); else broken[broken.length - 1] = l ? l + ' ' + w : w; } if (broken.length <= n) break; }
+        const set = [...head, ...broken].map((text, i) => ({ q: T.word(text.toUpperCase(), i < head.length === (free >= 0) || free < 0 && i > 0), text })), size = c => set.map(({ q }, i) => Math.min(wide / q.w, c * (i < head.length && free >= 0 ? 1.15 : 1))), high = z => z.reduce((a, v, i) => a + set[i].q.h * v * PITCH, 0);
+        let a = .2, b = 9; for (let i = 0; i < 18; i++) { const c = (a + b) / 2; if (high(size(c)) > tall) b = c; else a = c; } const z = size(a), least = Math.min(...z.slice(head.length % set.length)); if (!best || least > best.least) best = { set, z, least, high: high(z) };
+      }
+      const { set, z } = best, lines = [], draw = []; let y = 0, at = (H - best.high) / 2, most = 0;
+      set.forEach(({ q, text }, i) => { const w = q.w * z[i], h = q.h * z[i], top = y; lines.push({ text, y, w, h, x: W / 2 + (i % 2 ? 1 : -1) * Math.min(W * .03, (W * .96 - w) / 2), at: at + h * PITCH / 2, tilt: (i % 2 ? .016 : -.02) * Math.min(1, 500 / w) }); for (const f of [].concat(q.draw)) draw.push(() => { Press.seed(i + 5); Press.at(0, top, z[i], 0, f); }); y += h + 2; at += h * PITCH; most = Math.max(most, w); });
+      return { w: most, h: y, draw, lines };
+    }
+    const first1 = (name, key) => { const t = hour(name); if (!t.c[key] && t.todo[0] !== key) { const i = t.todo.indexOf(key); if (i > 0) t.todo.splice(i, 1); t.todo.splice(Object.keys(t.jobs).length && t.todo.length ? 1 : 0, 0, key); } return !!t.c[key]; }; // print this next; true once it is there
+    const has = (name, key) => !!(hours[name] && hours[name].c[key]);
+    // one line of those big words, z times its size round its middle; true if it is there
+    function slam(d, name, key, i, z = 1, turn = 0, dy = 0, dx = 0) { const c = has(name, key) && hours[name].c[key]; if (!c || !c.lines[i]) return false; const l = c.lines[i], q = c.width / c.uw; d.save(); d.translate(l.x + dx, l.at + dy); d.rotate(l.tilt + turn); d.scale(z, z); d.drawImage(c, 0, Math.round(l.y * q), Math.min(c.width, Math.round(l.w * q)), Math.round(l.h * q), -l.w / 2, -l.h / 2, l.w, l.h); d.restore(); return true; }
+    // and its far left part, much nearer: only bold rays or waves, nothing that words could drown in
+    function ground(d, name, W, H, z = 1, calm = false) { const theme = root.Hours[name].theme; if (theme === 'card') return rays1(d, name, W, H, 1.02 * z); // the card is thin lines only, and empty so near
+      const c = has(name, 'top') && hours[name].c.top; if (!c || c.W !== W || c.H !== H) return poster(d, name, W, H); const k = 2.5 * z, w = W * dots / k, h = H * dots / k; d.drawImage(c, W * dots * .2 - w / 2, c.height - H * dots * .3 - h / 2, w, h, 0, 0, W, H); if (calm && theme === 'copy') { d.globalAlpha = .6; d.fillStyle = hour(name).T.pill.paper; d.fillRect(0, 0, W, H); d.globalAlpha = 1; } } // calm: small words lie on it, and the photocopy's dots are as dark as its letters
+    const linesOf = (name, key) => has(name, key) ? hours[name].c[key].lines : [], another = name => { told[name] = (told[name] || 0) + 1; const t = hours[name]; if (t) { delete t.c.slam; delete t.jobs.slam; if (!t.todo.includes('slam')) t.todo.push('slam'); } };
+    // the top of this hour's sky, over the whole page: its rays come from the corner of the button. `z`: nearer, round that corner
+    function rays1(d, name, W, H, z = 1, turn = 0) { const c = has(name, 'top') && hours[name].c.top; if (!c || c.W !== W || c.H !== H) return poster(d, name, W, H); const x = W * .7, y = H * 1.235 - (c.height / dots - H); d.save(); d.translate(x, y); d.rotate(turn); d.scale(z, z); d.drawImage(c, 0, c.height - Math.round(H * dots), c.width, Math.round(H * dots), -x, -y, W, H); d.restore(); }
     const poster = (d, name, W, H) => { const c = need(hour(name), 'low'), z = Math.max(W / c.width * 1.02, H / c.height); d.drawImage(c, (W - c.width * z) / 2, 0, c.width * z, c.height * z); }; // an hour's sky over the whole page
     // 6 am. place6 is told where the page is (and which night it was) before the sheet is printed; the sheet is then only copied
     let at6 = [844, 390, 0, 0, 1, 1]; const place6 = (W, H, safe, no) => { const z = Math.min((W - safe.l * .5 - safe.r * .5) / 844, H / 390), now = [W / z, H / z, (W / z - 844) / 2, (H / z - 390) / 2, z, no]; if (now.join() !== at6.join()) { at6 = now; const t = hours.dawn; if (t) for (const key of ['six', 'blink']) { delete t.c[key]; delete t.jobs[key]; if (!t.todo.includes(key)) t.todo.unshift(key); } } return at6; };
     const six = (d, shut) => { const t = hour('dawn'), c = need(t, 'six'), z = at6[4]; d.drawImage(c, 0, 0, c.width / dots, c.height / dots); if (shut) { const b = need(t, 'blink'); d.drawImage(b, snap((at6[2] - b.ox) * z), snap((at6[3] - b.oy) * z), b.width / dots, b.height / dots); } };
     const title = name => ask(hour(name), 'name');
-    return { k, rush, tunnel, posts, verdictOf, another, U, seen: () => W + 'x' + H, place6, six, wide, lastInk, hours, hour, art, whole, poster, title, plate, wideOf, say, pen, HOLE, prepare, keepOnly, weigh, tear, tablet, ready, sky, below, light, pill, burst, roll, socket, round, rings, rays, need };
+    return { k, hole, drain, plunge, fellOf, WARNING, rush, tunnel, posts, first: first1, has, slam, linesOf, sky1: rays1, ground, another, U, seen: () => W + 'x' + H, place6, six, wide, lastInk, hours, hour, art, whole, poster, title, plate, wideOf, say, pen, HOLE, prepare, wants, keepOnly, weigh, tear, tablet, ready, sky, below, light, pill, burst, roll, socket, round, rings, rays, need };
   }
-  root.World = { create, hash };
+  root.World = { create, hash, star };
+})(this);
+</script>
+<script>
+// The flyers you keep: one sheet for every hour, printed small and for itself, with the shout of that hour stuck on. Also the walk through them at 6 am and the collection on the pause card.
+// A flyer is told by its hour (0 to 11) and its shout (number in SHOUTS, -1 for none). look.js says when; what was flown and heard is kept by play.js.
+(function (root) {
+  'use strict';
+  const { Press, Letters } = root, { canvas, at, line, fill, hand, box, clamp, hash } = Press, { TW, Z, X } = root.Shapes, { STAGES, SHOUTS, hour } = root.Stages;
+  const FW = 240, FH = 326, EDGE = 5, MOST = 600, SMALL = 200; // size in flyer pixels, its white edge; at most this many screen dots high; the small copy: dots wide
+  // Where each hour's sky is cut (x, y: its corner in the sky; z: how big), and where the big thing stands: [middle x, middle y, widest, tallest]
+  const CUT = { warm: [300, 20], launderette: [300, 30], doors: [120, 40], bins: [352, 0], records: [420, 0], hands: [352, 0], church: [260, 10], lasers: [300, 30], peak: [60, 0], wool: [200, 20], hour: [120, 0], sunrise: [300, 30] };
+  const THING = [120, 182, 214, 190];
+
+  root.Flyers = { FW, FH, create(size) { // size(): how many screen dots one flyer pixel gets, and how sharp the game's own print is
+    const big = new Map(), small = new Map(), bits = new Map(), jobs = new Map(), id = (h, say) => h + '/' + say;
+    const own = h => { const o = root.Hours[STAGES[h].sky]; return [o, root.Themes[o.theme](o)]; };
+    // printed at its own size, not shrunk from the sky: so the dots, the wear and the ink out of line stay as coarse as on the big print
+    const pressed = (press, k, kk, fine = 1) => { const q = kk / k * .8 * fine; return { ...press, cell: (press.cell || [6, 5.5, 6, 5]).map(c => c * q / fine), off: (press.off || [[2, -1.5], [-1.6, 1.8], [-1.5, -1.8]]).map(o => o.map(v => v * q)), rough: (press.rough || 0) * kk / k * fine }; };
+    function* print(o) { const p = Press.piece(o); while (p.step()) yield; return p.c; }
+    function* sheet(h) {
+      const [o, T] = own(h), [k, kk] = size(), c = canvas(FW * k, FH * k), d = c.getContext('2d', { alpha: false }), z = .72, [x, y] = CUT[o.name ? STAGES[h].sky : 'warm'], low = T.low, u = low.under; d.imageSmoothingQuality = 'high';
+      const lay = (p, px, py, w) => d.drawImage(p, px * k, py * k, w * k, w * k * p.height / p.width);
+      lay(yield* print({ w: FW / z, h: FH / z, ox: -x, oy: -y, k: k * z, solid: true, press: pressed(T.press, k * z, kk), draw: low.draw, under: u && { ...u, f: (a, b) => u.f((a + x) % TW, b + y) } }), 0, 0, FW);
+      const t = T.thing, [tx, ty, tw, th] = THING, s = Math.min(tw / t.w, th / t.h); lay(yield* print({ ox: t.w / 2, oy: t.h / 2, ...t, k: k * s, press: pressed(T.press, k * s, kk) }), tx - t.w * s / 2, ty - t.h * s / 2, t.w * s);
+      const n = T.name, ns = (FW - 22) / n.w; lay(yield* print({ ...n, k: k * ns, press: pressed(T.press, k * ns, kk, .5) }), 12, 9, n.w * ns);
+      const e = EDGE * k; d.fillStyle = T.press.copy ? '#f4f1e8' : '#fff6e0'; for (const [a, b, w, l] of [[0, 0, c.width, e], [0, c.height - e, c.width, e], [0, 0, e, c.height], [c.width - e, 0, e, c.height]]) d.fillRect(a, b, w, l);
+      return c;
+    }
+    // the shout, cut out along its two lines with a white edge; always inside the flyer, so long lines get smaller
+    function* sticker(h, say) {
+      const [, T] = own(h), [k, kk] = size(), w = FW - 2 * EDGE - 4, all = SHOUTS[say].map((t, i) => { const p = T.word(t, !!i); return { p, s: Math.min(i ? .84 : .62, (w - 30) / p.w) }; }), [a, b] = all, ha = a.p.h * a.s, hb = b.p.h * b.s, over = 11, tall = ha + hb - over + 26, span = Math.min(w, Math.max(a.p.w * a.s, b.p.w * b.s) + 50);
+      const put = [[11, 11, a], [span - 11 - b.p.w * b.s, 11 + ha - over, b]], cut = put.map(([x, y, { p, s }]) => hand(box(x + 2, y + 5 * s, p.w * s - 4, p.h * s - 9 * s), 1, 16));
+      return yield* print({ w: span + 6, h: tall + 6, k, press: pressed(T.press, k, kk), draw: [() => { at(3, 5, 1, 0, () => cut.forEach(p => { line(p, X, 11); fill(p, X); })); cut.forEach(p => line(p, X, 11)); cut.forEach(p => { line(p, Z, 7.5); fill(p, Z); }); }, ...put.flatMap(([x, y, { p, s }]) => [].concat(p.draw).map(f => () => at(x, y, s, 0, f)))] });
+    }
+    const step = (key, gen) => { // one go at the press; true once it is there
+      if (bits.has(key)) return true; let j = jobs.get(key); if (!j) jobs.set(key, j = gen()); const r = j.next(); if (!r.done) return false; jobs.delete(key); bits.set(key, r.value); return true; };
+    function finish(h, say) { // put together: only copying
+      const c = bits.get('sheet' + h), s = say >= 0 && bits.get('say' + id(h, say)), d = c.getContext('2d'), k = c.width / FW;
+      if (s) { d.save(); d.translate(c.width / 2, c.height - s.height / 2 - 11 * k); d.rotate(-.045); d.drawImage(s, -s.width / 2, -s.height / 2); d.restore(); }
+      for (const key of [...bits.keys()]) if (key === 'sheet' + h || key.startsWith('say' + h + '/')) bits.delete(key);
+      big.set(id(h, say), c); if (!small.has(id(h, say))) { const m = canvas(SMALL, SMALL * FH / FW), e = m.getContext('2d', { alpha: false }); e.imageSmoothingQuality = 'high'; e.drawImage(c, 0, 0, m.width, m.height); small.set(id(h, say), m); }
+    }
+    const need = f => f.small ? small.has(id(f.h, f.say)) || big.has(id(f.h, f.say)) : big.has(id(f.h, f.say));
+    // A little work. wants: [{ h, say, ahead: only the pieces, the shout may still change; small: the small copy will do }], most wanted first. ms: for this long, but at least one step. True: more to do
+    function work(wants, ms) {
+      const from = performance.now(), names = new Set(wants.flatMap(f => ['sheet' + f.h, 'say' + id(f.h, f.say)])); for (const m of [jobs, bits]) for (const key of [...m.keys()]) if (!names.has(key)) m.delete(key);
+      for (const f of wants) while (!need(f)) { if (step('sheet' + f.h, () => sheet(f.h)) && (f.say < 0 || step('say' + id(f.h, f.say), () => sticker(f.h, f.say)))) { if (f.ahead) break; finish(f.h, f.say); } if (performance.now() - from >= ms) return true; }
+      return false;
+    }
+    const keepOnly = list => { for (const key of [...big.keys()]) if (!list.some(f => id(f.h, f.say) === key)) { const c = big.get(key); c.width = c.height = 1; big.delete(key); } }; // the small ones stay
+    const weigh = () => [big, small, bits].reduce((a, m) => a + [...m.values()].reduce((b, c) => b + c.width * c.height * 4, 0), 0) / 1e6;
+    // one flyer, its middle at x, y, this wide on the page
+    function show(d, f, x, y, w, tilt = 0, shadow = 1) {
+      const key = id(f.h, f.say), c = w < 110 && small.get(key) || big.get(key) || small.get(key), h = w * FH / FW; d.save(); d.translate(x, y); d.rotate(tilt); d.fillStyle = '#0a070c'; if (shadow) d.fillRect(-w / 2 + w * .03, -h / 2 + w * .04, w, h); 
+      if (c) { d.imageSmoothingEnabled = true; d.drawImage(c, -w / 2, -h / 2, w, h); d.imageSmoothingEnabled = false; } else { d.fillStyle = '#fff6e0'; d.fillRect(-w / 2, -h / 2, w, h); } d.restore(); return !!c;
+    }
+    return { work, show, keepOnly, weigh, has: f => big.has(id(f.h, f.say)), hasSmall: f => small.has(id(f.h, f.say)), big, small };
+  } };
+})(this);
+</script>
+<script>
+// After a crash: the show. The words that fill the screen, the flyers of the night slapped up one after another, what scored counted line by line, then the total against the best night.
+// It is drawn from one number, the seconds since the landing (q.show.t): nothing here remembers anything, so a tap can jump to any moment. play.js runs the clock, knows the scores and plays the sounds; look.js lends its pens.
+(function (root) {
+  'use strict';
+  const HIT = 1.15, LINE = .16;       // seconds after landing the words hit: when the record has run down (sound B); and between one line and the next
+  const READ = 1.4;                   // how long they stand
+  const WALK = 1.9, SLOWEST = .36, FASTEST = .15, LAST = .55; // all flyers together, one flyer at most and at least, and how long the last one is looked at
+  const ROW = .3, CLIMB = .8, LONGER = 1.25; // one line of the count; the total; the total when it passes the best
+  const PARTY = 2.5, REST = .3;       // the big celebration; a breath at the end
+  const WORD = { pills: 'Pills', tablets: 'Tablets', loops: 'Loops', biggest: 'Biggest loop', trips: 'Trips', holes: 'K-holes', jumps: 'Jumps' };
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), jerk = (t, n) => Math.ceil(clamp(t) * n) / n, hash = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5; return x - Math.floor(x); };
+
+  // What happens when, and what is heard with it. told: what play.js counted. flyers: of tonight, the hour he crashed in last
+  function plan(told, flyers, words) {
+    const n = flyers.length, each = clamp(WALK / n, FASTEST, SLOWEST), walk = HIT + READ, rows = walk + (n - 1) * each + LAST, k = told.lines.length, climb = rows + k * ROW + (k ? .1 : 0), long = !told.total ? .1 : told.beat === 'big' ? LONGER : CLIMB, top = climb + long, party = told.beat === 'big' ? top + .35 : 0, len = party ? party + PARTY : top + REST;
+    const cues = [[HIT, 'slam'], ...Array.from({ length: words - 1 }, (_, i) => [HIT + (i + 1) * LINE, 'hit', { i: i + 1 }]), ...flyers.map((_, i) => [walk + i * each, 'flyer', { i, last: i === n - 1 }]), ...told.lines.map((_, i) => [rows + i * ROW, 'line', { i }])];
+    if (told.total) cues.push([climb, 'climb', { long }]); if (told.best > 0 && told.total > told.best) cues.push([climb + long * (1 - Math.sqrt(1 - told.best / told.total)), 'pass']);
+    cues.push([top, 'sum']); if (party) cues.push([party, 'best']); else if (told.beat) cues.push([top + .12, 'newbest']);
+    return { hit: HIT, walk, each, rows, climb, long, top, party, len, flyers, cues: cues.sort((a, b) => a[0] - b[0]) };
+  }
+
+  // tools: what look.js lends. Each picture gets { d, q, W, H, U, safe, btn, dots, name (the hour), inks, world }
+  function create({ flyers, spaced, coloursOf, tinyCat, many }) {
+    const Cat = root.Cat, star = root.World.star; let dancer = null;
+    const FW = root.Flyers.FW, FH = root.Flyers.FH;
+    // printing, a little in every picture: first the words, then the sky, the flyers, the celebration
+    function work(v) {
+      const { world, name, W, H, q } = v, s = q.show; if (s.party) world.first(name, 'party'); world.first(name, 'top'); world.first(name, 'huge'); world.first(name, 'slam');
+      const from = performance.now(), ms = s.t < s.hit ? 11 : 6; if (world.prepare([name], W, H, ms) && s.t < s.walk - .3) { if (performance.now() - from > 4) return; }
+      const last = s.flyers[s.flyers.length - 1], coming = s.flyers.filter((f, i) => s.walk + i * s.each > s.t - .1); flyers.work([...s.flyers.map(f => ({ ...f, small: true })), last, ...coming], Math.max(1, ms - (performance.now() - from)));
+    }
+    const printed = v => v.world.has(v.name, 'slam') && v.world.has(v.name, 'top');
+    // torn paper thrown out from x, y: t seconds ago
+    function scraps(v, x, y, t, n, seed, fall = 900) {
+      if (t < 0 || t > 2.6) return; const { d, inks, U, H } = v, all = [inks.paper, inks.line, inks.a, inks.top || inks.paper];
+      for (let i = 0; i < n; i++) { const a = hash(i + seed) * 6.3, s = (260 + 620 * hash(i + seed + 50)) * U, X = x + Math.cos(a) * s * t, Y = y + Math.sin(a) * s * t * .8 + fall * U * t * t / 2, r = (6 + 15 * hash(i + seed + 90)) * U, b = Math.floor(t * 12) * .8 + i; if (Y > H + 40) continue; cut(d, X, Y, r, b, all[i % 4], inks.line); }
+    }
+    function rain(v, t, n) { // and paper coming down for as long as it takes
+      const { d, inks, U, W, H } = v, all = [inks.paper, inks.a, inks.line, inks.top || inks.paper]; for (let i = 0; i < n; i++) { const fall = (150 + 190 * hash(i + 7)) * U, Y = ((t * fall + hash(i) * (H + 260)) % (H + 80)) - 40; if (t * fall + hash(i) * (H + 260) < 220 * U) continue; cut(d, hash(i + 31) * W + Math.sin(t * 3 + i) * 16 * U, Y, (6 + 11 * hash(i + 61)) * U, Math.floor(t * 10) * .6 + i, all[i % 4], inks.line); }
+    }
+    function cut(d, X, Y, r, b, ink, line) { d.beginPath(); for (const [a, k] of [[0, 1.2], [1.6, .7], [2.7, 1.1], [4.3, .8]]) d.lineTo(X + r * k * Math.cos(b + a), Y + r * k * Math.sin(b + a)); d.closePath(); d.lineWidth = 3; d.strokeStyle = line; d.stroke(); d.fillStyle = ink; d.fill(); }
+    // numbers as big as they come; before the largest letters are off the press, the next size drawn larger
+    function number(v, text, x, y, side = 0, z = 1) { const big = v.world.has(v.name, 'huge'), k = z * (big ? 1 : 1.7); v.d.save(); v.d.translate(x, y); v.d.scale(k, k); v.world.pen(v.d, v.name, big ? 'huge' : true, text, 0, 0, side); v.d.restore(); }
+    const numberWide = (v, text) => { const big = v.world.has(v.name, 'huge'); return v.world.pen({ drawImage() {} }, v.name, big ? 'huge' : true, text, 0, 0) * (big ? 1 : 1.7); };
+    const blind = (v, big, text) => v.world.pen({ drawImage() {} }, v.name, big, text, 0, 0), wordWide = (v, word) => v.world.has(v.name, 'w0.6 ' + word + star(v.name)) ? v.world.wideOf(v.world.plate(v.name, word, !!star(v.name), .6)) : blind(v, false, word);
+    function label(v, word, x, y, z = 1) { // a printed word, its left edge at x; gives how wide it is
+      const { world, d, name, U } = v; if (!world.has(name, 'w0.6 ' + word + star(name))) { world.pen(d, name, false, word, x, y); return wordWide(v, word); }
+      const c = world.plate(name, word, !!star(name), .6), w = world.wideOf(c); world.say(d, c, x + c.width / v.dots / 2, y, z, z > 1 ? -.05 : 0); return w; }
+
+    function words(v, t) { // the hour hits first, then line after line
+      const { world, d, name, W, H, U } = v, n = world.linesOf(name, 'slam').length, hits = Array.from({ length: n || 1 }, (_, i) => t - i * LINE).filter(a => a >= 0), a = hits.length ? hits[hits.length - 1] : 9, big = hits.length < 2 ? 1 : .5, shake = a < .2 ? [13, -9, 5, -2][Math.floor(a / .05)] * U * big : 0;
+      d.save(); d.translate(shake * .5, shake); world.ground(d, name, W, H, 1 + .2 * (1 - jerk(t / .2, 4)));
+      if (n) for (let i = 0; i < n; i++) { const a = t - i * LINE; if (a >= 0) { const q = jerk(a / .11, 3); world.slam(d, name, 'slam', i, 1 + 1.1 * (1 - q), (i % 2 ? .1 : -.1) * (1 - q)); } } else number(v, root.Hours[name].time === 'midnight' ? '12 am' : root.Hours[name].time, W / 2, H * .4, .5, 2);
+      d.restore(); scraps(v, W * .5, H * .32, t, 34, 3); scraps(v, W * .5, H * .62, t - LINE, 20, 70);
+    }
+
+    // one flyer; one that isn't printed yet is a plain sheet of its colour
+    function paper(v, f, x, y, w, tilt) { const { d } = v; if (flyers.show(d, f, x, y, w, tilt)) return; const h = w * FH / FW; d.save(); d.translate(x, y); d.rotate(tilt); d.fillStyle = coloursOf(f.h)[0]; d.fillRect(-w / 2 + 4, -h / 2 + 4, w - 8, h - 8); const text = root.Hours[root.Stages.STAGES[f.h].sky].time, k = w * .8 / v.world.pen({ drawImage() {} }, v.name, true, text, 0, 0); d.scale(k, k); v.world.pen(d, v.name, true, text, 0, 0, .5); d.restore(); }
+    function pile(v, t) { // t: since the first. One at a time slapped up in the middle, as high as the screen, and the next one sends it to the row along the top; the last goes beside the button when the count begins
+      const { q, W, H, U, safe, btn, d } = v, s = q.show, list = s.flyers, n = list.length, h = Math.min(H * .86, W * .55), w = h * FW / FH, X = W * .46, Y = H * .5, at = low(v);
+      const small = Math.min(62 * U, (at - 16 - safe.t) * FW / FH), room = W - safe.l - safe.r - 110 - small, gap = Math.min(small * 1.06, room / Math.max(1, n - 2)), side = Math.min(104 * U, (btn.y - btn.r - 62 * U - at) * FW / FH);
+      const spot = (f, i) => { const a = t - i * s.each; if (a < 0) return; const last = i === n - 1, left = last ? s.t - s.rows : a - s.each, e = jerk(left / .2, 5), k = e * (2 - e), z = jerk(a / .09, 3), turn = (i % 2 ? .035 : -.04) + .3 * (1 - z), big = w * (1 + .55 * (1 - z));
+        const X1 = last ? Math.min(btn.x, W - safe.r - side * .5 - 8) : safe.l + 52 + small * .5 + gap * i, Y1 = last ? at + side * FH / FW * .5 + 4 : safe.t + 10 + small * FH / FW * .5; paper(v, f, X + (X1 - X) * k, Y + (Y1 - Y) * k, big + ((last ? side : small) - big) * k, turn * (1 - k * .5)); };
+      list.forEach(spot);
+      if (n > 1 && s.t < s.rows) { const now = Math.min(n, 1 + Math.floor(t / s.each)), z = 1 + .35 * (1 - jerk((t - (now - 1) * s.each) / .1, 3)), x = X + w * .5 + (W - safe.r - X - w * .5) * .5; number(v, String(now), x, H * .46, .5, 2 * z); const word = 'Flyers'; if (v.world.has(v.name, 'w0.6 ' + word + star(v.name))) { const c = v.world.plate(v.name, word, !!star(v.name), .6); v.world.say(d, c, x, H * .46 + 74 * U, 1.35, -.04); } }
+    }
+    const low = v => v.safe.t + 92 * v.U; // where the count begins: under the flyers
+
+    function count(v, s) { // the lines, in one column or two
+      const { d, world, name, W, H, U, safe, btn } = v, t = s.t - s.rows, lines = s.lines, two = lines.length > 3, L = safe.l + 14 * U, R = btn.x - btn.r - 26 * U, deep = Math.ceil(lines.length / (two ? 2 : 1)), top = low(v), end = H - safe.b - (v.miss ? 118 : 94) * U, step = Math.min(72 * U, (end - top) / deep), wide = two ? (R - L - 18 * U) / 2 : Math.min(R - L, 400 * U), need = Math.max(...lines.map(l => wordWide(v, WORD[l.what] || 'Earlier') + (l.n && l.points ? blind(v, false, String(l.n)) + 14 * U : 0) + (l.points ? blind(v, true, '+' + spaced(l.points)) : blind(v, true, String(l.n)) + blind(v, false, 'metres') + 16 * U) + 30 * U), 1), k = Math.min(step / (36 * U), wide / need, 1.5), down = Math.max(0, (end - top - step * deep) / 2); // k: as large as the room allows
+      const line = (l, i) => { const a = t - i * ROW; if (a < 0) return; const col = Math.floor(i / deep), x1 = L + col * (wide + 18 * U), y1 = top + down + step * (i % deep + .5), e = jerk((a - .15) / .11, 4), go = clamp(a / .15), points = l.points ? '+' + spaced(Math.round(l.points * go)) : String(Math.round(l.n * go)), ends = l.points ? 0 : blind(v, false, 'metres') + 16 * U;
+        const K = Math.min(1.9 * k, (R - L) / wide) * (1 + .25 * (1 - jerk(a / .08, 3))), now = K + (k - K) * e, x0 = L + (R - L - wide * K / k) / 2, y0 = (top + end) / 2, x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e; // big in the middle while it counts, then off to its place
+        d.save(); d.translate(x, y); d.scale(now, now); const far = (wide - 4 * U) / k, w = label(v, WORD[l.what] || 'Earlier', 0, 0); if (l.n && l.points) world.pen(d, name, false, String(Math.round(l.n * go)), w + 14 * U, 0); world.pen(d, name, true, points, far - ends, 0, 1); if (ends) world.pen(d, name, false, 'metres', far, 2 * U, 1); d.restore();
+        if (a > .26 && a < .46) world.burst({ d, ink: v.inks }, x1 + wide - 50 * U, y1, jerk((a - .26) / .2, 4), true); };
+      const fresh = Math.min(lines.length - 1, Math.floor(t / ROW)); lines.forEach((l, i) => i === fresh || line(l, i)); if (fresh >= 0) line(lines[fresh], fresh); // the newest lies on top
+    }
+
+    function total(v, s) { // the number climbs, and under it the cat runs along to where the best night ended
+      const { d, world, name, W, H, U, safe, btn, inks } = v, a = clamp((s.t - s.climb) / s.long), now = Math.round(s.total * a * (2 - a)), done = s.t >= s.top, y = H - safe.b - 46 * U, L = safe.l + 16 * U, R = btn.x - btn.r - 30 * U, pop = done ? 1 + .18 * (1 - jerk((s.t - s.top) / .14, 3)) : 1; if (s.t < s.climb) return;
+      number(v, spaced(now), L, y, 0, pop); const w = numberWide(v, spaced(s.total)), l = L + w + 26 * U, text = s.best < 0 ? 'Just looking round' : s.beat === 'first' ? 'The one to beat' : '';
+      if (s.best <= 0) { if (done && text) world.pen(d, name, false, text, l, y); return; }
+      const most = Math.max(s.best, s.total), at = p => l + (R - l) * clamp(p / most) * .97, Y = y + 16 * U, h = 18 * U, mark = at(s.best), beaten = now > s.best;
+      for (const [e, ink] of [[6, inks.paper], [3, inks.line], [0, inks.paper]]) { d.fillStyle = ink; d.fillRect(l - e, Y - h / 2 - e, R - l + 2 * e, h + 2 * e); }
+      d.fillStyle = inks.a === inks.paper ? inks.line : inks.a; d.fillRect(l, Y - h / 2, at(now) - l, h);
+      if (!beaten) { for (const [e, ink] of [[4, inks.paper], [1.5, inks.line]]) { d.fillStyle = ink; d.fillRect(mark - e, Y - 24 * U - e, 2 * e, 40 * U + 2 * e); } } else { const a = s.t - (s.climb + s.long * (1 - Math.sqrt(1 - s.best / s.total))); if (a < .4) world.burst({ d, ink: inks }, mark, Y, jerk(a / .4, 6) * 2.4, true, 2.4); scraps(v, mark, Y, s.t - (s.climb + s.long * (1 - Math.sqrt(1 - s.best / s.total))), 26, 20, 700); } // the post he has to pass, and runs over
+      if (!beaten || !done) { const words = 'Best ' + spaced(s.best), half = blind(v, true, words) / 2 * .8; d.save(); d.translate(clamp(mark, l + half, R - half), Y - 38 * U); d.scale(.8, .8); world.pen(d, name, true, words, 0, 0, .5); d.restore(); }
+      else { const key = s.beat === 'big' || s.party ? ['Best night yet!', true] : ['New best!', true], z = 1 + .5 * (1 - jerk((s.t - s.top - .1) / .12, 3)); if (s.t > s.top + .1) { const k = 'w0.6 ' + key[0] + '*'; if (world.has(name, k)) { const c = world.plate(name, key[0], true, .6), half = world.wideOf(c) / 2; world.say(d, c, clamp(at(now) - half, l + half, R - half), Y - 36 * U, z, -.03); } } }
+      tinyCat(at(now), Y, 1.5 * U);
+    }
+
+    function party(v, s) { // the best night yet: the same flyer, turned up
+      const { d, world, name, W, H, U, inks, dots } = v, t = s.t - s.party, beat = Math.floor(t / .3), q = jerk(t / .2, 4), hop = Math.abs(Math.sin(t / .3 * Math.PI)); world.sky1(d, name, W, H, 1.35 - .2 * q + .05 * (1 - hop), (beat % 2 ? 1 : -1) * .02);
+      const x = W * .5, y = H * .5; for (let i = 0; i < 2; i++) { const u = (t - i * .3) / 1.1; if (u > 0 && u < 1) world.burst({ d, ink: inks }, x, y, jerk(u, 9) * 6, true, 6); } rain(v, t, 46);
+      const list = world.linesOf(name, 'party'); for (let i = 0; i < list.length; i++) { const a = t - i * .18; if (a >= 0) { const z = jerk(a / .12, 3); world.slam(d, name, 'party', i, (1 + 1.1 * (1 - z)) * (.74 + .03 * hop), (beat % 2 ? .012 : -.012), H * (i ? .52 : .2) - list[i].at, -W * (i ? .1 : .06)); } }
+      if (t > .42) { const z = 1 + .5 * (1 - jerk((t - .42) / .12, 3)); number(v, spaced(s.total), W * .4, H * .85, .5, 1.25 * z); }
+      if (dancer) { dancer.s.flip = 1; dancer.draw(d, W * .83, H * .66 - hop * 14 * U, 1.3 * Math.min(W / 844, H / 390), 1.35, { dots, skin: v.skin }); } scraps(v, W * .5, H * .45, t, 40, 130, 500);
+    }
+
+    function draw(v) {
+      const { q, d, W, H } = v, s = q.show; if (s.t < s.hit) return false; const t = s.t - s.hit;
+      if (s.party && s.t >= s.party && s.t < s.len) { party(v, s); return true; }
+      if (s.t < s.walk) { words(v, t); return true; }
+      v.world.ground(d, v.name, W, H, 1, true); if (s.t < s.rows) { pile(v, s.t - s.walk); return true; }
+      pile(v, s.t - s.walk); count(v, s); total(v, s); return true;
+    }
+    // the cat that dances in the celebration
+    function move(dt, s) { if (!s || !s.party || s.t < s.party - .2 || s.t >= s.len) { dancer = null; return; } dancer = dancer || Cat.create(); dancer.update(dt, { nose: 0, turn: 0, v: 0, lively: 1, loops: 0, spin: 0, trip: null, streak: 0, land: -1, dance: Math.max(0, s.t - s.party) }); }
+    return { plan, work, printed, draw, move, rain, scraps, low };
+  }
+  root.Results = { create, plan };
 })(this);
 </script>
 <script>
 // The rave flyer look: puts its cat (cat.js) and world (world.js) in their places, and draws the words. play.js tells it where things are.
 'use strict';
 window.Look = q => {
-  const Cat = window.Cat, { INK, PINK, PAPER, HOT } = Cat, { STAGES, hour } = window.Stages, skyOf = i => i >= STAGES.length ? 'dawn' : STAGES[i].sky;
+  const Cat = window.Cat, { INK, PINK, PAPER, HOT } = Cat, { STAGES, SHOUTS, DID, hour } = window.Stages, skyOf = i => i >= STAGES.length ? 'dawn' : STAGES[i].sky;
   const skins = {}, skinOf = i => skins[i] || (skins[i] = (h => window.Themes[h.theme](h).skin)(window.Hours[skyOf(i)]));
   const flats = {}, coloursOf = i => { const n = skyOf(i); if (!flats[n]) { const h = window.Hours[n], T = window.Themes[h.theme](h); flats[n] = [T.colour, T.flat[1], T.flat[2]]; } return flats[n]; }; // one colour for each height, for the bars and the row of hours
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), scraps = [];
   let puss = Cat.create(), world = null;
-  let d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, night, open6, safe, btn, tilt, tilting, roll, pause, U = 1;
-  const see = () => ({ d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, night, open: open6, safe, btn, tilt, tilting, roll, wait: pause } = q, U = clamp(Math.min(Math.min(W, H) / 390, Math.max(W, H) / 800), .8, 1.7)); // U: how big words are on this screen
+  let d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, night, open6, safe, btn, tilt, tilting, roll, pause, walk, got, heard, U = 1;
+  const see = () => ({ d, N, F, W, H, S, dots, mode, g, seed, hold, ended, clock, demo, shift, levelPop, nose, flip, cam, trail, pops, sx, sy, END_WAIT, night, open: open6, safe, btn, tilt, tilting, roll, wait: pause, walk, got, heard } = q, U = clamp(Math.min(Math.min(W, H) / 390, Math.max(W, H) / 800), .8, 1.7)); // U: how big words are on this screen
   const here = () => world.hour(skyOf(g.stage)), inks = () => here().T.pill; // the hour on screen, and what its cut paper is inked with
   let fell = ''; // the hour the last night ended in: next time it says something else
   const motion = { x: 0, y: 0, at: 0, h: 0 }; let far = 0; // how fast the camera goes through the world, in units a second; far: how much further the sky has gone by in trips
@@ -1629,6 +2051,9 @@ window.Look = q => {
   const nums = []; let made = 'Made it!', big = null, named = 9, stand = 0;
   let had = 0; const need = n => N.LOOPS - n + (N.LOOPS - n > 1 ? ' loops' : ' loop');
   const shout = (words, points) => { big = { words, points, t: 0 }; blast = { t: 0, k: 3.4 }; swell = Math.max(swell, .25); };
+  // The k-hole: `bits` is what is left of one he tore up, `fell` the seconds since it spat him out, for the sign.
+  const bits = []; let fellFor = 99, warned = 99; // warned: seconds since the first one of the night came, for its sign
+  const tearUp = h => { const c = inks(), all = [c.paper, c.line, c.a, c.paper, c.line]; for (let i = 0; i < 30; i++) { const a = i * 2.4, r = 40 + (i * 37 % 130), v = 420 + (i * 53 % 380); bits.push({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r * .8, vx: Math.cos(a) * v + cam.vx * .5, vy: Math.sin(a) * v, size: 22 + (i * 29 % 40), spin: a, ink: i % 5, t: 0, all }); } };
   const num = (text, x, y, size) => { nums.push({ text, x, y, size, t: 0 }); if (nums.length > 5) nums.shift(); };
   function scored(game) {
     const c = game.cat;
@@ -1637,6 +2062,8 @@ window.Look = q => {
       if (e.what === 'tablet') num(text, e.x + 70, e.y + 100, 19);
       else if (e.what === 'green') num(text, e.x + 70, e.y + 110, 24);
       else if (e.what === 'loop') { if (e.big || e.points >= 800) shout(e.big ? 'Big loop' : e.row + ' loops', text); else num(text, c.x + 60, c.y + 120, 24 + 5 * Math.min(4, e.row)); }
+      else if (e.what === 'torn') shout('Through!', text);
+      else if (e.what === 'away') num('Got away ' + text, c.x + 40, c.y + 140, 28);
       else if (e.what === 'streak') num(e.streak + ' in a row', c.x + 40, c.y + 130, 26);
       else if (e.what === 'trip') { nums.pop(); num('+' + game.scored.reduce((a, q) => a + q.points, 0), c.x, c.y + 150, 38); } // the third loop and the trip, in one number
       else if (e.what === 'long trip') { if (!game.done) { if (e.seconds > 11) shout('Long trip', text); else num(text, c.x, c.y + 130, 34); } }
@@ -1650,6 +2077,11 @@ window.Look = q => {
         const i = balls.length, [x, y] = REST[Math.min(i, 2)]; balls.push({ x: x * .3, y: y * .3, vx: x * 9, vy: y * 9, size: .2, turn: 0 });
         blast = { t: 0, k: [1.1, 1.9, 3.2][Math.min(i, 2)] }; puss.s.cheer = i ? .6 : .38; puss.s.cheers = i + 1; swell = .1 + .1 * i;
       } else if (n === 'lost') { balls.forEach((b, i) => drop(b, i * 90 - 60)); balls.length = 0; puss.s.sad = .8; }
+      else if (n === 'lookout') { warned = 0; big = null; named = 99; }
+      else if (n === 'swallowed') { balls.forEach((b, i) => drop(b, i * 90 - 60)); balls.length = 0; swell = 0; }
+      else if (n === 'spat') { fellFor = 0; blast = null; puss.s.after = 1.1; }
+      else if (n === 'torn') { const h = game.holes.find(h => h.torn && !h.gone); if (h) { h.gone = true; tearUp(h); } blast = { t: 0, k: 4.6 }; swell = .35; }
+      else if (n === 'away') { blast = { t: 0, k: 2.6 }; puss.s.cheer = .6; puss.s.cheers = 2; }
       else if (n === 'shown') { balls.forEach((b, i) => drop(b, i * 90 - 60)); balls.length = 0; }
       else if (n === 'throw') { tone = game.trip.level; blast = { t: 0, k: 4.6 }; title = 0; swell = .3; }
       else if (n === 'ball' && balls.length) { drop(balls.pop(), 0); blast = { t: 0, k: 1.2 }; }
@@ -1660,7 +2092,9 @@ window.Look = q => {
     const T = mode === 'fly' ? g.trip : null, c = g.cat, dx = c.x - px, dy = c.y - py; px = c.x; py = c.y;
     title += dt; if (!big) named += dt; if (big && (big.t += dt) > 2) big = null; for (const n of nums) { n.t += dt; n.y += 70 * dt; } while (nums.length && nums[0].t > 1.1) nums.shift();
     stand += ((mode === 'fly' && g.runup && g.rules.power && !T ? 1 : 0) - stand) * (1 - Math.exp(-dt * 8));
-    { const near = clamp(g.cat.x / g.edge, 0, 1), names = mode === 'fly' && g.time > 2 && since > STAY ? [skyOf(g.stage), skyOf(g.stage + 1)] : [skyOf(g.stage)]; rest = !rest && !!g.trip && near < .6; if (!puss.s.half && !(g.trip && near < .6 && (puss.busy() || rest))) world.prepare(names, W, H, puss.busy() ? 0 : 2 + 3.5 * near); } // the press works a little at a time, more as the jump comes near, half as much in a trip, and next to nothing in a picture where the cat is cut anew
+    { const near = clamp(g.cat.x / g.edge, 0, 1), names = mode === 'fly' && g.time > 2 && since > STAY ? [skyOf(g.stage), skyOf(g.stage + 1)] : [skyOf(g.stage)]; rest = !rest && !!g.trip && near < .6; if (!puss.s.half && !(g.trip && near < .6 && (puss.busy() || rest))) { if (mode === 'fly') world.wants(names, SHOUTS[q.shoutNext]); const more = world.prepare(names, W, H, puss.busy() ? 0 : 2 + 3.5 * near); flyersAhead(more, near); } } // the press works a little at a time, more as the jump comes near, half as much in a trip, and next to nothing in a picture where the cat is cut anew
+    fellFor += dt; warned += dt; for (const h of g.holes) h.size = (h.size || 1) + ((h.free ? .5 : 1) - (h.size || 1)) * (1 - Math.exp(-dt * 5)); // one that has lost its hold draws in
+    for (const p of bits) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= Math.exp(-dt * 1.2); p.vy -= 700 * dt; } while (bits.length && bits[0].t > 1.3) bits.shift();
     swell *= Math.exp(-dt * 4); if (blast && (blast.t += dt * 1.7) >= 1) blast = null;
     open += ((T && T.part !== 'wind' ? Math.min(1, T.left / 2.4) : 0) - open) * (1 - Math.exp(-dt * 3)); if (!T && open < .02) open = 0;
     greenish = mode === 'fly' && g.pull > 0 ? 1 : 0;
@@ -1677,15 +2111,16 @@ window.Look = q => {
     });
     for (const b of dropped) { b.t += dt; b.vy -= 1000 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.turn += dt * 7; b.size *= Math.exp(-dt * .5); }
     while (dropped.length && dropped[0].t > 2) dropped.shift();
-    echoAt += dt; if (T && T.part !== 'wind') { if (echoAt > .1 && puss.s.art) { echoAt = 0; const old = echoes.length > 2 ? echoes.pop().pic : null; echoes.unshift({ x: c.x, y: c.y, pic: Cat.echo(puss.s, old, S * 1.16, dots, nose, [inks().a, ...here().T.tones[1], inks().a][echoN++ % 4], inks().paper) }); } } else if (echoAt > .07) { echoAt = 0; echoes.pop(); }
+    echoAt += dt; if (T && T.part !== 'wind') { if (echoAt > .1 && puss.s.art) { echoAt = 0; const old = echoes.length > 2 ? echoes.pop().pic : null; echoes.unshift({ x: c.x, y: c.y, pic: Cat.echo(puss.s, old, S * 1.04, dots, nose, [inks().a, ...here().T.tones[1], inks().a][echoN++ % 4], inks().paper) }); } } else if (echoAt > .07) { echoAt = 0; echoes.pop(); }
   }
 
   // ---- pictures: the cat is in cat.js, everything else in world.js; here they are put in their places. These words say where things are ----
   const jerk = (t, n) => Math.ceil(clamp(t, 0, 1) * n) / n; // move in cut-paper jumps
 
   function draw(x, y, v) {
-    if (mode === 'dawn') return dawn();
+    if (mode === 'dawn') return walk ? walkDraw() : dawn();
     const over = mode === 'over', cx = sx(x), cy = sy(y), deep = y < 0;
+    if (over && q.show) { results.work(shown()); if (results.draw(shown())) { if (q.calm) { button(clock % 1 < .35, 'Again'); missed({ name: skyOf(g.stage), ink: inks(), d, W, H, clock }); } return; } }
     // Landing: the bright sky is torn away upwards, and the view closes in on the cat.
     const closer = over ? jerk((ended - .1) / .42, 5) : 0, ease = closer * (2 - closer), z = 1 + ease * .6, tear = over ? jerk((ended - .04) / .4, 6) : 0;
     const shake = over && ended < .2 ? [9, -7, 4][Math.floor(ended / .07)] || 0 : 0;
@@ -1700,7 +2135,7 @@ window.Look = q => {
     if (B < view.r) sheets.push({ l: Math.max(B, view.l), r: view.r, at: g.stage + 1 });
     const each = f => { for (const s of sheets) { if (sheets.length > 1) { d.save(); d.beginPath(); d.rect(s.l, view.t, s.r - s.l, view.b - view.t); d.clip(); } f(Object.assign({}, view, { l: s.l, r: s.r, main: s === sheets.find(q => q.at >= 0), hole: s.hole || [g.edge, g.end], name: s.at < 0 ? name : skyOf(s.at), ink: s.at < 0 ? inks() : world.hour(skyOf(s.at)).T.pill }), s.at); if (sheets.length > 1) d.restore(); } };
     const line = sy(0) + (view.t - 40 - sy(0)) * tear * tear, floor = sy(N.GROUND - Cat.FLOOR);
-    const m = { power: clamp(Math.max(open, g.gap && mode === 'fly' ? .75 : 0) * (.35 + Math.hypot(motion.x, motion.y) / 1100), 0, 1), vx: motion.x, vy: motion.y, cy: cam.y, fat: g.gap ? 1 : 1.7 }, T0 = here().T; view.far = far; // how he moves through the world, for all that goes by
+    const m = { power: clamp(Math.max(open, g.gap && mode === 'fly' ? .75 : 0) * (.35 + Math.hypot(motion.x, motion.y) / 1100), 0, 1), vx: motion.x, vy: motion.y, cy: cam.y, fat: g.gap ? 1 : 1.7 }, T0 = here().T; view.far = far; view.hush = title < SHOUT; // how he moves through the world, for all that goes by
     if (line > view.t - 30) each((v, at) => { if (at >= 0) world.sky(v, line, N.LEVEL, skyOf(at)); else { d.fillStyle = world.HOLE; d.fillRect(v.l, v.t, v.r - v.l, v.b - v.t); world.tunnel(v, m, [T0.tones[1][0], T0.tones[0][1], T0.pill.a === T0.pill.line ? T0.pill.paper : T0.pill.a]); } });
     const T = mode === 'fly' ? g.trip : null;
     if (open > .03) each((v, at) => { if (at >= 0) world.rings(v, cx, cy, clock, world.hour(skyOf(at)).T.tones[tone], open, m); }); // not over the dark: there the lamps and the posts show how fast he goes
@@ -1715,7 +2150,9 @@ window.Look = q => {
       const k = clamp(1 - (y - N.GROUND) / 420, 0, 1); d.fillStyle = INK; d.beginPath();
       Cat.ring(cx + 8 * S, floor + 4 * S, 1, 14).forEach(([a, b]) => d.lineTo(cx + (a - cx - 8 * S) * 115 * k * S - (over ? 18 * puss.s.flip : 30) * S, floor + 2 * S + (b - floor - 4 * S) * 13 * k * S)); d.fill();
     }
-    const naming = mode === 'fly' && title >= 2.4 && !big && named < SHOWN; if (naming) nameplate(named); // part of the sky: the cat and the pills fly in front of it
+    const naming = mode === 'fly' && title >= SHOUT && !big && named < SHOWN; if (naming) nameplate(named); // part of the sky: the cat and the pills fly in front of it
+    if (mode === 'fly') for (const h of g.holes) if (!h.gone) world.hole(view, sx(h.x), sy(h.y), h.size || 1, h.x % 7, h.free);
+    if (over && g.fall && ended > .36) world.hole(view, cx + 147 * S, cy - 180 * S, .34, 3); // it threw him out down here
     if (mode !== 'ready') for (const p of g.pills) {
       const px = sx(p.x), py = sy(p.y + (T ? 15 * Math.sin(clock * 3.2 + p.x * .011) * open : 0)); // while tripping the pills dance
       if (px > view.l - 50 && px < view.r + 50 && py > view.t - 50 && py < Math.min(view.b + 50, line + 20)) world.pill(view, px, py, p.big, Math.floor(p.x / 50), !!T && T.part !== 'wind', p.tab, px > B ? skyOf(g.stage + 1) : px < Z ? skyOf(Math.max(0, g.stage - 1)) : name);
@@ -1724,47 +2161,56 @@ window.Look = q => {
     if (blast) world.burst(view, cx, cy, jerk(blast.t, 8) * blast.k, true, blast.k);
     if (open > .05) world.rays(view, cx, cy, clock, open, m);
     if (levelPop > 0) world.burst(view, cx, cy, jerk(1 - levelPop, 7) * 2.2, true); // a new level: one ring of cuts
+    for (const p of bits) { const q = Math.floor(p.t * 12) * .6 + p.spin, r = p.size * S * (1 - p.t / 1.4), X = sx(p.x), Y = sy(p.y), at = (a, k) => [X + r * k * Math.cos(q + a), Y + r * k * Math.sin(q + a) * .8]; d.beginPath(); for (const v of [at(0, 1.2), at(1.5, .8), at(2.6, 1.1), at(4.2, .7)]) d.lineTo(...v); d.closePath(); d.strokeStyle = p.ink % 3 === 1 ? p.all[0] : p.all[1]; d.lineWidth = 5 * S; d.stroke(); d.fillStyle = p.all[p.ink]; d.fill(); }
     for (const p of scraps) { const q = Math.floor(p.t * 12) * .7 * (p.vx ? 1 : 0) + p.spin, r = p.size * S, X = sx(p.x), Y = sy(p.y); d.fillStyle = p.ink; d.beginPath(); d.moveTo(X + r * Math.cos(q), Y + r * Math.sin(q)); d.lineTo(X + r * Math.cos(q + 2.2), Y + r * Math.sin(q + 2.2) * .7); d.lineTo(X + r * Math.cos(q + 4), Y + r * Math.sin(q + 4)); d.fill(); }
     if (over && ended < .3) world.burst(view, cx, floor - 10 * S, jerk(ended / .3, 4), true); // smack
     const worn = mode === 'fly' ? 1 - F.wings(g.cat.held) : 0;
     let fur = null;
     if (over && ended > .5) { fur = puss.fur = puss.fur || d.createPattern(world.lastInk(name), 'repeat'); fur.setTransform(new DOMMatrix().scale(1 / (S * dots) * .8)); } // the last of the pink ink, printed thin
+    const L = mode === 'fly' && g.first, spent = !!L && (L.part === 'round' && L.age > .45 || L.part === 'in' || L.part === 'out'); // the first k-hole of the night: his ink is drunk up, and the green pill gives it back
+    if (spent) { if (!puss.thin || puss.thin.name !== name) puss.thin = { name, ink: d.createPattern(world.lastInk(name), 'repeat') }; fur = puss.thin.ink; fur.setTransform(new DOMMatrix().scale(1 / (S * dots) * .8)); }
+    if (spent && L.part === 'out' && g.cat.vy < -150) world.plunge(view, cx, cy, Math.min(1, -g.cat.vy / 900));
     if (show > .05 && !T && !over) { // the count: this loop closing round the cat, and a place for each ball above it
       if (g.spin > .1 && show > .7) world.round(view, cx, cy, 122 * S, nose, Math.min(1, g.spin), N.LOOP);
       for (let i = balls.length; i < N.LOOPS; i++) world.socket(view, cx + REST[i][0] * S * show, cy - (REST[i][1] + 14 * stand * Math.sin(clock * 5 - i)) * S * (.25 + .75 * show), i === balls.length ? g.spin : 0, .5 + .7 * show);
     }
-    const size = S * 1.3 * (1 + swell + .28 * open + Math.min(10, g.streak || 0) * .012), roll = T && T.part === 'wind' ? T.age / N.TRIP_WIND * Math.PI * 4 : 0;
-    puss.draw(d, cx + (Math.floor(clock * 12) % 2 ? 1 : -1) * worn * 2.5, cy, size, nose + roll, { grey: deep, fur, dots: dots * z, skin: here().T.skin, }); // tired wings tremble
+    const size = S * 1.17 * (1 + swell + .28 * open + Math.min(10, g.streak || 0) * .012), roll = T && T.part === 'wind' ? T.age / N.TRIP_WIND * Math.PI * 4 : 0;
+    const f = mode === 'fly' ? g.fall : null, small = !f ? 1 : f.part === 'in' ? 1 - (g.first && g.first.part !== 'done' ? 1 : .88) * jerk(f.age / N.HOLE_IN, 7) : .12 + .88 * jerk(f.age / .25, 4); // going down it he gets smaller and smaller, and comes out of it again
+    if (f) { d.save(); d.translate(cx, cy); d.rotate(-(L && L.part === 'out' ? Math.min(Math.PI * 2, f.age * 11) : f.age * (f.part === 'in' ? 13 : 9))); d.scale(small, small); d.translate(-cx, -cy); }
+    if (small > .01) puss.draw(d, cx + (Math.floor(clock * 12) % 2 ? 1 : -1) * Math.max(worn, g.suck || 0) * 2.5, cy, size, nose + roll, { grey: deep || spent, fur, dots: dots * z, skin: here().T.skin, }); if (f) d.restore(); // tired wings tremble
+    if (mode === 'fly' && g.hole && !g.fall && g.suck > .005) world.drain(view, cx, cy, sx(g.hole.x), sy(g.hole.y), g.suck); // his power, over him and into it
     for (const b of dropped) world.roll(view, sx(b.x), sy(b.y), b.size, b.turn);
     if (!over) for (const b of balls) world.roll(view, cx + b.x * S, cy - b.y * S, b.size, b.turn);
     for (const n of nums) { const up = jerk(n.t / .14, 3), big = n.size > 24; d.globalAlpha = n.t > .85 ? .5 : 1; world.pen(d, name, big, n.text, clamp(sx(n.x), (14 + n.text.length * 9) * U, W - (14 + n.text.length * 9) * U), sy(n.y) - 12 * (1 - up), .5); d.globalAlpha = 1; }
     d.restore();
-    const calm = mode === 'ready' || over && ended > END_WAIT; // nothing flies: the rows of hours and speeds are up
+    const calm = q.calm; // nothing flies, nothing is shown
     if (!over && !calm) gauge(y);
     if (mode === 'fly') {
-      ticket(); bar(x); world.pen(d, name, true, spaced(g.total + g.score), safe.l + 16, safe.t + 62); world.pen(d, name, false, clockAt(x), W - safe.r - 46, safe.t + 62, 1); if (tilting) dial();
+      ticket(); won(); bar(x); world.pen(d, name, true, spaced(g.total + g.score), safe.l + 16, safe.t + 62); world.pen(d, name, false, clockAt(x), W - safe.r - 46, safe.t + 62, 1); if (tilting) dial();
       // One thing at a time across the top, always one low line, so the sky under it stays free.
-      const Y = safe.t + 34 + 36 * U, line = (list, t, last) => { const q = jerk(t / .22, 4), out = jerk((t - last + .25) / .25, 4); row(list, Y, 1.5 - .5 * q, out); };
-      if (title < 2.4) line([{ w: 'Tripping' }, { w: 'balls', loud: 1 }], title, 2.4);
+      const Y = safe.t + 34 + 36 * U, line = (list, t, last) => { const q = jerk(t / .22, 4), out = jerk((t - last + .25) / .25, 4); row(list, Y, 1.5 - .5 * q, out, safe.l + 128 * U, W - safe.r - 150 * U); };
+      if (g.first && warned < TEACH && fellFor > warned) line([{ w: world.WARNING[0] }, { w: world.WARNING[1], loud: 1 }], warned, TEACH); // it stays until he is spat out
+      else if (title < SHOUT && q.shout) { const s = SHOUTS[q.shout.say], t = title; line([{ w: s[0] }, { w: s[1], loud: 1 }], t, SHOUT); if (q.shout.fresh && t > .5 && t < SHOUT - .25) world.pen(d, name, false, 'New! ' + q.shout.have + ' of ' + SHOUTS.length, W / 2, Y + 36 * U + 8 * (1 - jerk((t - .5) / .14, 3)), .5); } // a line never heard before is kept
+      else if (fellFor < 2.4) line([{ w: world.fellOf(name), loud: 1 }], fellFor, 2.4);
       else if (big) line([SAID.includes(big.words) ? { w: big.words } : { n: big.words }, { n: big.points }], big.t, 2);
+      else if (named >= SHOWN && named < SHOWN + WARN && !g.first && g.holes.some(h => !h.free) && !g.runup) line([{ w: world.WARNING[0] }, { w: world.WARNING[1], loud: 1 }], named - SHOWN, WARN); // right after the hour's name, before the first hole comes
       else if (g.gap) row([{ n: Math.max(0, Math.ceil((g.end - x) / N.METRE)) + ' m' }, { w: 'to go', loud: 1 }], Y, 1, 0); // counts down very fast, and the far side comes
       else if (g.runup && !naming) row([{ w: 'Jump in' }, { n: Math.max(0, Math.ceil((g.edge - x) / N.METRE)) + ' m' }, ...(g.rules.power || T ? [{ w: T ? 'Go go go!' : need(g.loops) + '!', loud: 1, by: T ? 0 : 2 * Math.sin(clock * 5) }] : [])], Y, 1, 0); // how far, and what it asks for
       if (pause > 0) world.say(d, world.plate(name, 'Ready?', false), W / 2, H * .5, 1.4, -.04);
     }
-    if (calm) { picker(); speeds(); } if (mode === 'ready') row([{ w: 'Hold to climb', z: .7 }, { w: 'Keep holding to loop', z: .7, loud: 1 }], H - safe.b - 30 * U, 1, 0, safe.l + 14, btn.x - btn.r - 40);
+    if (mode === 'ready') { picker(); speeds(); row([{ w: 'Hold to climb', z: .7 }, { w: 'Keep holding to loop', z: .7, loud: 1 }], H - safe.b - 30 * U, 1, 0, safe.l + 14, btn.x - btn.r - 40); } // the rows for testing: on the start screen only
     const tired = mode === 'fly' && hold && !g.trip && g.cat.held > N.WING_TIME;
     if (!over || calm) button(mode === 'ready' ? demo : over ? clock % 1 < .35 : hold, mode === 'ready' ? 'Hold' : over ? 'Again' : tired ? 'Let go' : '');
-    if (over && calm) { // the card, left of the cat: the hour he got to, large, and what the flyer makes of it. Then what went wrong, and the score, small
-      const miss = g.cat.x > g.edge, unpowered = miss && g.rules.power && !g.powered, X = safe.l + 30 * U, t = ended - END_WAIT, slap = jerk(t / .16, 3), c = world.verdictOf(name); let Y = low + 42 * U;
-      world.pen(d, name, 'huge', clockAt(x), X, Y - 16 * (1 - slap)); Y += 34 * U;
-      if (c && t > .22) { const h = c.height / dots; world.say(d, c, X + c.width / dots / 2 - 12 * U, Y + h / 2, 1.25 - .25 * jerk((t - .22) / .16, 3), -.02); } Y += (c ? c.height / dots : 70 * U) + 18 * U;
-      if (miss) { const a = world.plate(name, 'Missed!', false, .6), b = unpowered && world.plate(name, '3 loops first!', true, .6), wa = world.wideOf(a); world.say(d, a, X + wa / 2, Y); if (b) world.say(d, b, X + wa + 8 * U + world.wideOf(b) / 2, Y + 2); Y += 42 * U; }
-      if (unpowered) for (let i = 0; i < N.LOOPS; i++) { const bx = X + 190 * U + i * 40 * U, by = Y; if (i < had) world.roll(view, bx, by, .8, clock * 2); else world.socket(view, bx, by, 0, 1); } // the places it had filled at the edge
-      world.pen(d, name, false, spaced(g.total + g.score) + ' points', X, Y);
-    }
+  }
+  // ---- after a crash (results.js) ----
+  const spaced = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+  const shown = () => { const name = skyOf(g.stage); return { d, q, W, H, U, safe, btn, dots, name, inks: inks(), skin: here().T.skin, world, miss: g.cat.x > g.edge }; };
+  function missed(view) { // what went wrong over the jump, and the places he had filled at its edge: what to do next time
+    if (g.cat.x <= g.edge) return; const name = skyOf(g.stage), unpowered = g.rules.power && !g.powered, a = world.plate(name, 'Missed!', false, .6), b = unpowered && world.plate(name, '3 loops first!', true, .6), wa = world.wideOf(a), X = safe.l + 16 * U, Y = H - safe.b - 96 * U;
+    world.say(d, a, X + wa / 2, Y); if (b) { const wb = world.wideOf(b); world.say(d, b, X + wa + 8 * U + wb / 2, Y + 2); for (let i = 0; i < N.LOOPS; i++) { const bx = X + wa + wb + 34 * U + i * 36 * U; if (i < had) world.roll(view, bx, Y, .65, clock * 2); else world.socket(view, bx, Y, 0, .8); } }
   }
 
-  const SAID = ['Made it!', 'Only just!', 'Show-off!', 'Big loop', 'Long trip'], SHOWN = 2.8; // SHOWN: seconds the name of the hour stays up
+  const SAID = ['Made it!', 'Only just!', 'Show-off!', 'Big loop', 'Long trip'], SHOWN = 2.8, WARN = 3, TEACH = 4.6, SHOUT = 2.8; // SHOUT: seconds the line at the start of a trip stays up. SHOWN: seconds the name of the hour stays up
   // Plates ({ w: words, loud, z: how big }) and numbers ({ n }) side by side in the middle of the top. They shrink together when the room between score and clock is small, slap in big (`z`) and leave to the two sides (`out`).
   function row(list, y, z, out, from = safe.l + 128 * U, to = W - safe.r - 128 * U) {
     const name = skyOf(g.stage), all = list.map(e => e.w ? world.plate(name, e.w, !!e.loud, e.z || 1) : null), w = list.map((e, i) => all[i] ? world.wideOf(all[i]) : world.pen(blind, name, true, e.n, 0, 0)), gap = 10 * U, sum = w.reduce((p, c) => p + c, 0) + gap * (list.length - 1), k = Math.min(1, (to - from) / sum); let x = (from + to - sum * k) / 2;
@@ -1788,7 +2234,7 @@ window.Look = q => {
 
   // The night's own clock: an hour goes by in every stage, so 6 am is always in sight.
   function clockAt(x) { const m = Math.min(59, Math.max(0, Math.floor(60 * x / g.end))), h = (18 + g.stage) % 24; return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
-  const spaced = n => String(n).replace(/\B(?=(\d{3})+$)/g, ' '), FONT = '"Arial Black", "Helvetica Neue", system-ui, sans-serif'; // FONT: only for the rows of hours and speeds, which are for testing
+  const FONT = '"Arial Black", "Helvetica Neue", system-ui, sans-serif'; // FONT: only for the rows of hours and speeds, which are for testing
 
   // How far along the stage it is: this stage's colour, the black hole of the jump, the next stage's colour.
   function bar(x) { // when a stage ends its strip is pulled away to the left and the next one comes in behind it
@@ -1802,7 +2248,7 @@ window.Look = q => {
     d.fillStyle = PAPER; d.beginPath(); for (let i = 0; i <= 8; i++) { const u = i / 8, X = a + (b - a) * u, Y = y + h * .75 - Math.sin(u * Math.PI) * h * .55; d.moveTo(X + 1.3, Y); d.arc(X, Y, 1.3, 0, 7); } d.fill();
     tinyCat(at(x), y + h / 2); d.restore();
   }
-  function tinyCat(x, y) { const p = new Path2D(); Cat.path([[x - 10, y - 12], [x - 4, y - 6], [x + 4, y - 6], [x + 10, y - 12], [x + 10, y + 4], [x, y + 10], [x - 10, y + 4]], p); d.lineJoin = 'miter'; d.lineWidth = 7; d.strokeStyle = PAPER; d.stroke(p); d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = here().T.skin.fur; d.fill(p); }
+  function tinyCat(x, y, z = 1) { const p = new Path2D(); Cat.path([[-10, -12], [-4, -6], [4, -6], [10, -12], [10, 4], [0, 10], [-10, 4]].map(([a, b]) => [x + a * z, y + b * z]), p); d.lineJoin = 'miter'; d.lineWidth = 7; d.strokeStyle = PAPER; d.stroke(p); d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = here().T.skin.fur; d.fill(p); }
 
   // For looking around: a row of hours at the top, before the first touch and after a landing. play.js asks `pick` what a touch hit.
   let BOX = 40, low = 100; const GAP = 6, x0 = () => safe.l + 54, rowY = () => safe.t + 11; // low: where the rows end
@@ -1847,17 +2293,83 @@ window.Look = q => {
   let done = null, since = 9, before = null, dancer = null; const STAY = 3.8;
   function onward(old, game, by) { // `by`: how far everything moved back when the far side of the jump became the new 0
     see(); px -= by; for (const list of [dropped, echoes, nums, scraps]) for (const p of list) p.x -= by;
-    done = { stage: old.stage, score: old.score, tab: old.tablets[0] || old.rules.tablets[0], rows: [[Math.round(old.biggest) + ' m', 'big loop'], [String(old.tablets.length), 'tablets'], [Math.round(old.longest) + ' s', 'trip']] };
+    fresh = { ...night.flyers[night.flyers.length - 1] }; done = { stage: old.stage, score: old.score, tab: old.tablets[0] || old.rules.tablets[0], rows: [[Math.round(old.biggest) + ' m', 'big loop'], [String(old.tablets.length), 'tablets'], [Math.round(old.longest) + ' s', 'trip']] };
     before = { edge: old.edge, end: old.end, stage: old.stage }; since = 0; named = 0; dancer = Cat.create(); // the name of the new stage waits until "Made it!" has gone
     world.keepOnly([skyOf(game.stage), skyOf(game.stage + 1)]); if (game.stage === STAGES.length - 1) world.place6(W, H, safe, night.no);
   }
+  // ---- the flyers you keep (flyers.js). This hour's is printed once the next hour is ready, or near the jump whatever; its shout as soon as it is shouted. ----
+  const flyers = window.Flyers.create(() => [Math.min(600, walkHigh() * dots) / window.Flyers.FH, dots * H / 390]), FLY = window.Flyers, walkHigh = () => Math.min(H * .84, W * .4 * FLY.FH / FLY.FW);
+  let fresh = null; // the one just won, until it is put away
+  function flyersAhead(more, near) {
+    if (mode === 'ready') { if (!more) flyers.work(gotList().map(f => ({ ...f, small: true })), 4); return; } // the collection, before the first touch
+    if (mode !== 'fly') return; if (g.cat.y < -40 && !g.trip) world.first(skyOf(g.stage), 'slam'); if (fresh) { if (since > .4) flyers.work([fresh], 2.5); return; } // the seconds after a jump are the busiest: only the one just won, and not in the first moment
+    if (more && near < .8) return; const first = g.stage === STAGES.length - 1 && night.flyers.length ? [night.flyers.reduce((a, b) => b.h < a.h ? b : a)] : []; // in the last hour also the one the walk begins with
+    const wants = [{ h: g.stage, say: night.here.say, ahead: true }, ...first]; flyers.work(wants, puss.busy() ? 0 : 2.5);
+  }
+  const results = window.Results.create({ flyers, spaced, coloursOf, tinyCat });
+  const gotList = () => got.map((say, h) => ({ h, say })).filter(f => f.say !== null);
+  // In flight it lands on the ticket, and when the ticket blows away it flies to the pause button, behind which the collection is.
+  function won() {
+    if (!fresh) return; const t = since - .7; if (t < 0) return; if (since > STAY + .12 || !done) { fresh = null; flyers.keepOnly([]); const b = document.getElementById('pause'); if (b) { b.classList.remove('got'); void b.offsetWidth; b.classList.add('got'); } return; }
+    if (!flyers.has(fresh)) return; if (!fresh.at) fresh.at = since; const w = 86 * U, [x, y] = ticketAt(), q = jerk((since - fresh.at) / .2, 3), go = clamp((since - STAY + .4) / .5, 0, 1), k = go * go * (3 - 2 * go), x0 = x + 46 * U, y0 = y + 40 * U, x1 = safe.l + 34, y1 = safe.t + 115;
+    if (fresh.fresh && since > fresh.at + .25 && !go) world.pen(d, skyOf(g.stage), false, 'New! ' + gotList().length + ' of ' + STAGES.length, x + 98 * U, y - 17 * U); // one never won before
+    flyers.show(d, fresh, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 30 * U, w * (1.7 - .7 * q) * (1 - .72 * k), -.07 - .2 * (1 - q) - 1.2 * k);
+  }
+
+  // ---- 6 am, first the walk: one flyer after another on the warehouse wall, each with what happened there ----
+  const many = (n, one, more) => n === 1 ? one : n + ' ' + more;
+  function walkDraw() {
+    flyers.work([0, 1, 2, -1, ...walk.list.map((_, i) => i - walk.i)].map(i => walk.list[walk.i + i]).filter(Boolean), 6);
+    const art = world.art.copy, z = Math.max(W / art.width, H / (art.height * .62)); d.drawImage(art, 0, 0, art.width, Math.min(art.height, H / z), 0, 0, art.width * z, Math.min(art.height * z, H)); d.fillStyle = '#150d20bb'; d.fillRect(0, 0, W, H);
+    const h = walkHigh(), w = h * FLY.FW / FLY.FH, cx = safe.l + Math.max(w * .5 + 34 * U, (W - safe.l) * .33), cy = H * .5, e = jerk(walk.t / .3, 6), pos = walk.from + (walk.i - walk.from) * e * (2 - e), spots = [[safe.l - W * .3, .6], [safe.l - w * .12, .74], [cx, 1], [W + w * .1, .72], [W * 1.35, .6]];
+    const place = u => { const q = clamp(u + 2, 0, 4), i = Math.min(3, Math.floor(q)), t = q - i; return spots[i].map((v, j) => v + (spots[i + 1][j] - v) * t); };
+    const order = walk.list.map((f, i) => [f, i - pos]).filter(([, u]) => Math.abs(u) < 2).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    for (const [f, u] of order) { const [x, size] = place(u), off = Math.min(1, Math.abs(u)); flyers.show(d, f, x, cy - off * (u > 0 ? H * .17 : -H * .04), w * size, (f.h % 2 ? .025 : -.025) + clamp(u, -1, 1) * .09); }
+    const f = walk.list[walk.i], x = cx + w / 2 + 26 * U, t = walk.t - .18, step = 34 * U, y = cy - h / 2 + 30 * U, room = W - w * .26 - 26 * U - x, fits = (big, text) => Math.min(1.15, room / world.pen(blind, 'dawn', big, text, 0, 0)); // never into the next flyer
+    const say = (big, text, Y, at, much = 1) => { if (t > at) { d.save(); d.translate(x, Y - 8 * (1 - jerk((t - at) / .12, 3))); const z2 = Math.min(much, fits(big, text)); d.scale(z2, z2); world.pen(d, 'dawn', big, text, 0, 0); d.restore(); } };
+    const did = DID[f.h][(night.no + f.h) % DID[f.h].length], rows = [...did, f.loop === null ? '' : f.loop ? 'Big loop ' + f.loop + ' m' : 'No loops', f.trips === null ? '' : f.trips ? many(f.trips, '1 trip', 'trips') : 'No trips', f.falls === null ? '' : f.falls ? 'Fell out ' + many(f.falls, 'once', 'times') : 'Never fell out'].filter(Boolean);
+    say(true, hour(f.h), y, 0); rows.forEach((row, i) => say(false, row, y + 44 * U + i * step + (i < did.length ? 0 : 12 * U), .12 + i * .12, i < did.length ? 1.15 : .88)); say(false, walk.i + 1 + ' of ' + walk.list.length, y + 52 * U + 5.55 * step, .1, .88);
+    const down = walk.down >= 0; button(down, 'Next', 'dawn', .5); if (walk.down > .12) { const k = Math.min(1, walk.down / .7), c = world.hour('dawn').T.pill; for (const [lw, ink] of [[15, c.line], [8, c.paper]]) { d.lineWidth = lw; d.strokeStyle = ink; d.beginPath(); d.arc(btn.x, btn.y, btn.r + 18, -Math.PI / 2, -Math.PI / 2 + k * 2 * Math.PI); d.stroke(); } }
+    world.pen(d, 'dawn', false, 'Hold to skip', btn.x - btn.r - 24 * U, H - safe.b - 24 * U, 1);
+  }
+
+  // ---- the collection, beside the pause card: twelve flyers, twelve shouts. What is missing is a gap with its hour, or a line struck out. A tap shows one big. ----
+  let shelf = null, sd = null, shelfAt = [], shelfBig = null, shelfWas = ''; // shelfAt: what can be tapped, [x, y, w, h, what]
+  function openShelf(home, on) { // it keeps its touches to itself: the page swallows them, and then no click would follow
+    see(); if (!shelf) { shelf = document.createElement('canvas'); shelf.id = 'shelf'; shelf.setAttribute('role', 'img'); home.appendChild(shelf); sd = shelf.getContext('2d'); shelf.addEventListener('touchstart', e => e.stopPropagation()); shelf.addEventListener('click', e => tapShelf(e.offsetX, e.offsetY)); }
+    shelf.hidden = !on; if (!on) { if (shelfWas) flyers.keepOnly(fresh ? [fresh] : []); shelfBig = null; shelfWas = ''; return; }
+    const w = Math.min(620, W - safe.l - safe.r - 300 - 44), h = Math.min(520, H - safe.t - safe.b - 20); shelf.style.width = w + 'px'; shelf.style.height = h + 'px'; shelf.width = Math.round(w * dots); shelf.height = Math.round(h * dots); shelfWas = ''; shelfWork();
+  }
+  function tapShelf(x, y) { const hit = shelfBig ? null : shelfAt.find(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h); shelfBig = hit ? hit[4] : null; shelfWas = ''; shelfWork(); }
+  function shelfWork() { // once in every picture while the game stands still: print a little, and draw again when something new is there
+    if (!shelf || shelf.hidden) return; const list = gotList(), want = shelfBig && shelfBig.h !== undefined && got[shelfBig.h] !== null ? [{ h: shelfBig.h, say: got[shelfBig.h] }] : []; flyers.work([...want, ...list.map(f => ({ ...f, small: true }))], 16);
+    const is = JSON.stringify([shelfBig, want.map(flyers.has), list.map(flyers.hasSmall)]); if (is === shelfWas) return; shelfWas = is; flyers.keepOnly([...want, ...(fresh ? [fresh] : [])]); shelfDraw(shelf.width / dots, shelf.height / dots, want[0]);
+  }
+  function shelfDraw(w, h, one) {
+    const d = sd, name = skyOf(g.stage), c = inks(), line = c.line, pen = (...a) => world.pen(d, name, ...a), fit = (big, text, x, y, most, side = 0) => { const wide = world.pen(blind, name, big, text, 0, 0), k = Math.min(1, most / wide); d.save(); d.translate(x, y); d.scale(k, k); pen(big, text, 0, 0, side); d.restore(); };
+    d.setTransform(dots, 0, 0, dots, 0, 0); d.fillStyle = c.paper; d.fillRect(0, 0, w, h); d.strokeStyle = line; d.lineWidth = 4; d.strokeRect(2, 2, w - 4, h - 4); shelfAt = [];
+    if (shelfBig) {
+      if (shelfBig.h !== undefined) { const H2 = h - 34, W2 = H2 * FLY.FW / FLY.FH; if (one) flyers.show(d, one, w / 2, h / 2, W2, -.02); else { gap(d, w / 2 - W2 / 2, 17, W2, H2, shelfBig.h, line, pen, 'big'); fit('small', 'Make the jump', w / 2, h / 2 + 62 * U, W2 - 30, .5); fit('small', 'and it is yours', w / 2, h / 2 + 90 * U, W2 - 30, .5); } }
+      else { const s = SHOUTS[shelfBig.say], A = world.plate(name, s[0], false), B = world.plate(name, s[1], true), k = Math.min(1.5, (w - 40) / Math.max(world.wideOf(A), world.wideOf(B))); world.say(d, A, w / 2, h / 2 - 32 * U * k, k, -.03); world.say(d, B, w / 2, h / 2 + 32 * U * k, k, -.03); }
+      fit('small', 'Back', 16, h - 22 * U, 90); return;
+    }
+    const have = gotList().length, top = 40 * U, cell = (w - 20) / 6, high = Math.min((h - 144 * U - top) / 2, (cell - 8) * FLY.FH / FLY.FW + 10), low = h - top - 2 * high, rows = Math.min(24 * U, (low - 42 * U) / 6), fh = high - 10, fw = fh * FLY.FW / FLY.FH;
+    fit('small', 'Flyers ' + have + ' of 12', 16, 24 * U, w - 32); STAGES.forEach((_, i) => { const x = 10 + cell * (i % 6 + .5), y = top + high * ((i / 6 | 0) + .5); if (got[i] !== null) flyers.show(d, { h: i, say: got[i] }, x, y, fw, i % 2 ? .025 : -.025); else gap(d, x - fw / 2, y - fh / 2, fw, fh, i, line, pen); shelfAt.push([x - cell / 2, y - high / 2, cell, high, { h: i }]); });
+    const y0 = h - low + 16 * U, half = (w - 32) / 2; fit('small', 'Shouts ' + heard.length + ' of ' + SHOUTS.length, 16, y0, w - 32);
+    SHOUTS.forEach((s, i) => { const x = 16 + (i / 6 | 0) * half, y = y0 + 10 * U + rows * (i % 6 + .85), text = s.join(' '); if (heard.includes(i)) { fit('tiny', text, x, y, half - 12); shelfAt.push([x - 6, y - rows / 2, half, rows, { say: i }]); } else { const k = Math.min(1, (half - 12) / (text.length * 9.4 * U)); let X = x; d.fillStyle = line; for (const word of text.split(' ')) { const W2 = (word.length * 9.4 - 4) * U * k; d.fillRect(X, y - 4.5 * U, W2, 9 * U); X += W2 + 9 * U * k; } } });
+  }
+  function gap(d, x, y, w, h, i, line, pen, size = 'tiny') { // where a flyer will hang: a dashed place with its hour
+    d.strokeStyle = line; d.lineWidth = 2; d.setLineDash([6, 5]); d.strokeRect(x, y, w, h); d.setLineDash([]); const [a, b = ''] = hour(i).split(' '); d.save(); d.translate(x + w / 2, y + h * .36 - (size === 'big' ? 14 * U : 0)); if (size === 'big') d.scale(2.4, 2.4); pen(size === 'big', '?', 0, 0, .5); d.restore(); const text = a === 'Midnight' ? '12 am' : a + ' ' + b, font = size === 'big' ? 'small' : size, k = Math.min(1, (w - 14) / world.pen(blind, skyOf(g.stage), font, text, 0, 0)); d.save(); d.translate(x + w / 2, y + h * .36 + (size === 'big' ? 40 : 24) * U); d.scale(k, k); pen(font, text, 0, 0, .5); d.restore();
+  }
+
+  const ticketAt = () => { const l = safe.l + 90, room = btn.x - btn.r - 24 - l, w = Math.min(340 * U, room), h = 104 * U; return [l + room - w, H - safe.b - h - 14, w, h]; };
   function ticket() {
     const t = since - .15; if (!done || t < 0 || t > STAY + .4) return;
-    const name = skyOf(g.stage), c = inks(), l = safe.l + 90, room = btn.x - btn.r - 24 - l, w = Math.min(340 * U, room), h = 104 * U, come = jerk(t / .25, 4), go = jerk((t - STAY) / .3, 4);
-    d.save(); d.translate(l + room - w + (1 - come) * W - go * go * W * 1.1, H - safe.b - h - 14); if (come < 1 || go) d.rotate(.05 * (1 - come) - .06 * go);
+    const name = skyOf(g.stage), c = inks(), [left, top, w, h] = ticketAt(), come = jerk(t / .25, 4), go = jerk((t - STAY) / .3, 4);
+    d.save(); d.translate(left + (1 - come) * W - go * go * W * 1.1, top); if (come < 1 || go) d.rotate(.05 * (1 - come) - .06 * go);
     const sheet = (e, ink) => { d.fillStyle = ink; d.beginPath(); [[-e, -e + 3], [w * .3, -e - 1], [w * .62, -e + 3], [w + e, -e - 2], [w + e - 2, h * .5], [w + e + 1, h + e], [w * .55, h + e - 3], [w * .25, h + e + 2], [-e + 1, h + e - 1], [-e - 2, h * .4]].forEach(p => d.lineTo(p[0], p[1])); d.fill(); };
     d.save(); d.translate(5, 7); sheet(7, c.shade); d.restore(); sheet(7, c.paper); sheet(3, c.line); sheet(0, c.paper);
-    d.fillStyle = coloursOf(done.stage)[0]; d.fillRect(4, 4, 86 * U, h - 8); dancer.s.flip = 1; dancer.draw(d, (46 + Math.sin(t * Math.PI) * 3) * U, 62 * U, .36 * U, 1.35, { dots, skin: skinOf(done.stage) });
+    d.strokeStyle = c.line; d.lineWidth = 2; d.setLineDash([6, 5]); d.strokeRect(10 * U, 9 * U, 74 * U, h - 18 * U); d.setLineDash([]); dancer.s.flip = 1; dancer.draw(d, w - (34 - Math.sin(t * Math.PI) * 3) * U, -40 * U, .36 * U, 1.35, { dots, skin: skinOf(done.stage) });
     const slap = (big, word, x, y, at, side) => { if (t > at) world.pen(d, name, big, word, x, y - 8 * (1 - jerk((t - at) / .12, 3)), side); };
     slap(false, hour(done.stage), 102 * U, 24 * U, .25, 0); slap(true, spaced(Math.round(done.score * jerk((t - .3) / .7, 12))), w - 14 * U, 26 * U, .3, 1);
     const wide = (w - 98 * U) / 3; done.rows.forEach(([n, word], i) => { const x = 94 * U + wide * (i + .5), at = .8 + i * .22; slap(false, n, x, 60 * U, at, .5); if (t > at) world.pen(d, name, 'tiny', word, x, 85 * U, .5); });
@@ -1872,8 +2384,9 @@ window.Look = q => {
     const n = (big, text, x, y, when, side) => { if (t > when) { const [X, Y] = at(x, y); world.pen(d, 'dawn', big, text, X, Y - 9 * (1 - jerk((t - when) / .14, 3)), side); } };
     n(true, spaced(Math.round(night.score * jerk((t - .5) / .9, 16))), px + 14, py + 62, .5, 0);
     [Math.round(night.biggest) + ' m', Math.round(night.longest) + ' s', String(night.tablets), String(night.falls)].forEach((v, i) => n(false, v, px + pw - 12, py + 21 + i * 25, .9 + i * .22, 1));
-    if (t > 1.9 && night.score > night.best && night.best) { const [X, Y] = at(px + 92, py + 99); world.say(d, world.plate('dawn', 'Best night yet!', true), X, Y, .55, -.03); }
+    if (t > 1.9 && night.score > night.best && night.best) { const [X, Y] = at(px + 92, py + 99); const q = night.cheer === 'done' ? jerk((t - 1.9) / .5, 6) : 1; world.say(d, world.plate('dawn', 'Best night yet!', true), X + (W / 2 - X) * (1 - q), Y + (H / 2 - Y) * (1 - q), .55 + 1.6 * (1 - q), -.03); }
     d.restore();
+    if (night.cheer === 'done' && t > 1.9) { const v = { ...shown(), inks: T.pill }; results.scraps(v, W * .6, H * .5, t - 1.9, 44, 9, 500); results.rain(v, t - 1.9, 40); }
     if (open6) button(clock % 1 < .35, 'Next night', 'dawn', .5);
   }
 
@@ -1904,8 +2417,8 @@ window.Look = q => {
     d.lineJoin = 'miter'; d.lineWidth = 3.5; d.strokeStyle = INK; d.stroke(p); d.fillStyle = here().T.skin.fur; d.fill(p);
   }
 
-  return { loaded: () => true, size: (k, s) => { see(); world = window.World.create(k, s, world, clamp(Math.min(Math.min(innerWidth, innerHeight) / 390, Math.max(innerWidth, innerHeight) / 800), .8, 1.7)); window.flyer = world; }, ready: () => world.ready(), news, fresh: () => { puss = Cat.create(); echoes.length = dropped.length = 0; open = 0; }, onward, turn, tiltAt, dawn: () => { world.keepOnly(['dawn']); big = null; nums.length = echoes.length = dropped.length = balls.length = 0; open = 0; done = null; }, pick, pickSpeed, begin: () => { const game = q.g; if (fell) world.another(fell); fell = ''; done = null; since = 9; named = 0; big = null; nums.length = 0; world.keepOnly([skyOf(game.stage), skyOf(game.stage + 1)]); scraps.length = balls.length = 0; blast = null; title = 9; px = q.g ? q.g.cat.x : 0; },
-    cat: (dt, now) => { see(); now.style = now.dance >= 0 ? '' : here().T.pose; puss.update(dt, now); since += dt; if (dancer && done) { if (since < STAY + .6) dancer.update(dt, { nose: 0, turn: 0, v: 0, lively: 1, loops: 0, spin: 0, trip: null, streak: 0, land: -1, dance: Math.max(0, since - .2) }); else dancer = done = null; } }, land: c => { see(); fell = skyOf(g.stage); land(c); }, move, draw: (x, y, v) => { see(); draw(x, y, v); } };
+  return { holes: true, loaded: () => true, size: (k, s) => { see(); world = window.World.create(k, s, world, clamp(Math.min(Math.min(innerWidth, innerHeight) / 390, Math.max(innerWidth, innerHeight) / 800), .8, 1.7)); window.flyer = world; world.flyers = flyers; }, ready: () => world.ready(), news, fresh: () => { puss = Cat.create(); echoes.length = dropped.length = 0; open = 0; }, onward, turn, tiltAt, walks: true, printed: () => results.printed(shown()), results: told => { see(); const now = { h: g.stage, say: night.here.say }, list = [...night.flyers.filter(f => f.h !== g.stage).sort((a, b) => a.h - b.h).map(f => ({ h: f.h, say: f.say })), now]; return results.plan(told, list, world.linesOf(skyOf(g.stage), 'slam').length || 3); }, shelf: openShelf, shelfWork: () => { see(); shelfWork(); }, dawn: () => { world.keepOnly(['dawn']); fresh = null; big = null; nums.length = echoes.length = dropped.length = balls.length = 0; open = 0; done = null; }, pick, pickSpeed, begin: () => { const game = q.g; if (fell) world.another(fell); fell = ''; done = fresh = null; flyers.keepOnly([]); since = 9; named = 0; big = null; nums.length = 0; world.keepOnly([skyOf(game.stage), skyOf(game.stage + 1)]); scraps.length = balls.length = bits.length = 0; fellFor = warned = 99; blast = null; title = 9; px = q.g ? q.g.cat.x : 0; },
+    cat: (dt, now) => { see(); now.style = now.dance >= 0 ? '' : here().T.pose; now.suck = now.trip ? 0 : mode === 'fly' ? g.suck : 0; now.lively *= 1 - .75 * now.suck; puss.update(dt, now); since += dt; results.move(dt, mode === 'over' && q.show); if (dancer && done) { if (since < STAY + .6) dancer.update(dt, { nose: 0, turn: 0, v: 0, lively: 1, loops: 0, spin: 0, trip: null, streak: 0, land: -1, dance: Math.max(0, since - .2) }); else dancer = done = null; } }, land: c => { see(); fell = skyOf(g.stage); land(c); }, move, draw: (x, y, v) => { see(); draw(x, y, v); } };
 };
 </script>
 <script>
@@ -1963,7 +2476,7 @@ window.Look = q => {
     const snarl = curve(x => Math.tanh(x * 4));
 
     const S = {
-      hz, make, chain, gain, filter, curve,
+      hz, make, chain, gain, filter, curve, hiss, osc,
 
       kick(t, out, v = 1, deep = 48) {
         const o = osc('sine', 165, t, .4), g = gain(0, out);
@@ -2358,6 +2871,8 @@ window.SoundTunes = [
     // A: one dreamy voice. B: a little crowd, detuned and wide. C: a cat who starts with a meow.
     // For each: its name, how loud, how much echo
     WHOAS: { A: { name: 'Dreamer', level: .42, echo: .3 }, B: { name: 'Crowd', level: .34, echo: .28 }, C: { name: 'Puss', level: .38, echo: .24 } },
+    // the k-hole. HOLE: how loud its suck is when he is almost in; BEND: how much slower the record runs there (.12 is about two notes lower)
+    HOLE: .3, BEND: .12,
     HUSH: .6,            // how much of the music is left under the whoa (1: don't turn it down)
   };
 
@@ -2532,6 +3047,8 @@ window.SoundTunes = [
 
     return {
       falling: () => !!falling,
+      // a k-hole drags on the record; let go, it catches up again
+      bend(t, on, by) { if (falling || after) return; if (on) { wind(t, delayAt(t) + by * 3, 3); } else if (delayAt(t) > 0) wind(t, 0, .8); },
       clear: t => t < open, // the music is running down and should not be muffled
       // he is clearly going down
       fall(t, which, T, say) {
@@ -2570,6 +3087,8 @@ window.SoundTunes = [
         left.gain.setTargetAtTime(how.far, t + how.back, .8); // the party goes on without him
         return true;
       },
+      // the results are being counted: the sad chord dies away, but the party stays far off
+      calm(t) { if (after) { hold(after.gain, t); after.gain.setTargetAtTime(0, t, .22); } },
       // the next try starts (or the sound is switched off): all of it stops, without a click
       quiet(t) {
         if (!falling && !after) return;
@@ -2614,7 +3133,8 @@ window.SoundTunes = [
     }
     let D = deck();
 
-    const want = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0 };
+    const want = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0, suck: 0 };
+    let well = null; // the sound of a k-hole, only while one is near
     let lanes = [], crunch = null, tune = -1, T = null, voices = null, bar = 0, n = 0, next = 0, going = false;
     let mix = null, blend = false, coming = null, gone = []; // mix: the tune going out, see `blendIn`; coming: the tune whose key the effects are already in
     let heat = .35, gapped = false, gapBars = 0, dropAt = 0, regroove = false, lastPill = 0;
@@ -2673,7 +3193,7 @@ window.SoundTunes = [
       want, ctx, log: null, // tests set log to [] and get every booked note
       set(w) { Object.assign(want, w); },
       start(at = ctx.currentTime + .06) { if (going) return; going = true; next = at; n = 0; if (tune < 0) { use(want.tune, at); bar = 0; heat = want.heat; } },
-      stop() { going = false; sad.quiet(ctx.currentTime); unmix(ctx.currentTime); if (voices) for (const v of Object.values(voices)) v.off(ctx.currentTime); },
+      stop() { going = false; hushWell(ctx.currentTime); sad.quiet(ctx.currentTime); unmix(ctx.currentTime); if (voices) for (const v of Object.values(voices)) v.off(ctx.currentTime); },
       // from the top of a section, at once: for the start of a run and for the listening page
       jump(section = 'groove', i = want.tune) {
         const t = ctx.currentTime + .05; unmix(ctx.currentTime); blend = false; coming = null; if (i !== tune) use(i, t); want.tune = i;
@@ -2709,7 +3229,20 @@ window.SoundTunes = [
       tell('cut', D.open.frequency, cut, now, .09);
       tell('deep', deepLP.frequency, 18000 * Math.pow(M.MUFFLE / 18000, sad.clear(now) ? Math.min(.25, want.deep) : want.deep), now, .25);
       tell('drums', drums.gain, 1 - .35 * want.deep, now, .2);
+      suckle(now, want.suck || 0);
     }
+    // The pull of a k-hole: air going down a drain, higher, louder and faster the nearer he is, a low note of the tune under it; and the record drags.
+    function suckle(t, k) {
+      if (!well && k > .01) {
+        const out = gain(0, fx), air = S.hiss(t, 60), band = filter('bandpass', 380, 5), wah = gain(.6), lfo = make('createOscillator', { type: 'sine', frequency: 3 }), depth = gain(.4), low = make('createOscillator', { type: 'triangle' }), floor = gain(.5);
+        low.frequency.value = S.hz(deg(0, 1)); chain(air, band, gain(3), wah, out); chain(lfo, depth, wah.gain); chain(low, floor, out); lfo.start(t); low.start(t); well = { out, air, band, lfo, low, bent: false, quiet: 0 }; note('fx', t, deg(0, 1));
+      }
+      if (!well) return; const w = well;
+      w.out.gain.setTargetAtTime(M.HOLE * Math.min(1, k * 1.5), t, .06); w.band.frequency.setTargetAtTime(380 + 900 * k, t, .08); w.lfo.frequency.setTargetAtTime(3 + 9 * k, t, .1);
+      if (!w.bent && k > .08) { w.bent = true; sad.bend(t, true, M.BEND); } else if (w.bent && k < .03) { w.bent = false; sad.bend(t, false); }
+      w.quiet = k > .01 ? 0 : w.quiet + 1; if (w.quiet > 30) hushWell(t); // gone: nothing is left running
+    }
+    function hushWell(t) { const w = well; well = null; if (!w) return; if (w.bent) sad.bend(t, false); w.out.gain.cancelScheduledValues(t); w.out.gain.setTargetAtTime(0, t, .02); for (const n of [w.air, w.lfo, w.low]) n.stop(t + .2); }
 
     const dip = t => { for (const k of mix ? [D, mix.D] : [D]) { k.duck.gain.setTargetAtTime(.38, t, .006); k.duck.gain.setTargetAtTime(1, t + .06, .075); } }; // room for the kick
     const midi = semi => T.root + semi;
@@ -2870,6 +3403,11 @@ window.SoundTunes = [
       throw(t) { S.sweep(t, fx, .35, 500, 5000, .05, false, 1.5); whoa(t, M.WHOA, 'long'); },
       ball(t, { balls = 1 } = {}) { tone(t, deg(2 * balls + 1, 3), .14, .15, 'sine', deg(2 * balls + 1, 2), .001); S.snare(t, fx, .1); },
       end(t) { whoa(t, M.WHOA, 'end'); S.purr(t + 1, fx, deg(0, 2), .9, .14); },
+      // the k-hole: down the drain; spat out; off it by a loop; straight through on a trip
+      swallowed(t) { S.sweep(t, fx, .5, 3200, 110, .3, false, 4); tone(t, deg(5, 2), .5, .16, 'triangle', deg(0, 0), .01); hush.gain.cancelScheduledValues(t); hush.gain.setTargetAtTime(.15, t, .07); },
+      spat(t) { S.sweep(t, fx, .1, 300, 3800, .3, true, 1.5); S.kick(t + .09, fx, .7, 60); S.snare(t + .1, fx, .16); meow(t + .14, [deg(4, 2), deg(5, 2), deg(1, 2)], .5, .17); hush.gain.cancelScheduledValues(t); hush.gain.setTargetAtTime(1, t + .1, .25); },
+      away(t) { S.sweep(t, fx, .35, 400, 5200, .13, true, 2); meow(t + .18, [deg(2, 2), deg(5, 2), deg(4, 2)], .3, .13); },
+      torn(t) { S.sweep(t, fx, .5, 6500, 260, .26, false, 1); S.crash(t, fx, .24); S.kick(t, fx, .7, 50); arp(soon(t), [0, 2, 4, 5, 7, 9, 10, 12, 14], 3, .035, .24, .09, 'triangle'); chordFx(soon(t), [0, 2, 4, 5], 2, .6, .07, 4200); },
       score(t) { const u = soon(t); arp(u, [0, 2, 4, 5, 7, 9, 10, 12], 3, .055, .25, .09, 'organ'); chordFx(u + .44, [0, 2, 4], 2, .5, .06, 3000); meow(u + .5, [deg(2, 2), deg(0, 3)], .35, .1); },
       gap(t) { S.sweep(t, fx, .9, 300, 5000, .1, true); tone(t, deg(0, 2), .5, .12, 'sine', deg(0, 1)); meow(t + .15, [deg(0, 2), deg(0, 2), deg(2, 2)], .4, .11); },
       crossed(t) { const u = soon(t); S.crash(u, fx, .22); chordFx(u, [0, 2, 4, 5], 2, .8, .06, 3500); meow(u + .1, [deg(1, 2), deg(4, 2), deg(0, 3), deg(4, 2)], .6, .16); },
@@ -2877,6 +3415,22 @@ window.SoundTunes = [
         chordFx(u, [0, 2, 4], 2, .25, .06, 2500); chordFx(u + d * 3, [1, 3, 5], 2, .25, .06, 3000); chordFx(u + d * 6, [2, 4, 7], 2, .9, .065, 3500); arp(u + d * 6, [5, 7, 9, 10], 3, .07, .3, .06, 'organ'); S.purr(u + d * 8, fx, deg(0, 2), 1.2, .2); },
       landed(t) { if (sad.crash(t, M.SAD, T, (u, m) => note('sad', u, m))) return; S.kick(t, fx, .6, 34); S.sweep(t, fx, .5, 2500, 150, .14, false, 1); tone(t, deg(0, 2), .7, .11, 'triangle', deg(0, 0)); meow(t + .45, [deg(1, 2), deg(2, 2), deg(0, 1)], .5, .12); },
       start(t) { tone(t, deg(0, 3), .1, .07, 'triangle'); meow(t, [deg(0, 2), deg(1, 2), deg(3, 2)], .24, .13); },
+    };
+    // ---- after a crash: the show (look.js says when). Everything climbs the scale, so each thing sounds better than the one before ----
+    const SHOW = {
+      slam(t) { S.kick(t, fx, 1, 50); S.snare(t, fx, .3); S.sweep(t, fx, .3, 5200, 220, .3, false, 1); chordFx(t, [0, 2, 4, 5], 2, .5, .075, 3400); tone(t, deg(0, 1), .45, .2, 'triangle', deg(0, 0)); }, // the hour hits the wall
+      hit(t, { i = 1 } = {}) { S.kick(t, fx, .75, 54 + 6 * i); S.snare(t, fx, .2); chordFx(t, [i, i + 2, i + 4], 2, .22, .06, 2600); }, // and each line after it
+      flyer(t, { i = 0, last = false } = {}) { if (!i) sad.calm(t); S.sweep(t, fx, .07, 3400, 900, .2, false, 1.2); S.snare(t, fx, .1); tone(t, deg(i, 2), .16, .13, 'organ'); if (last) { S.kick(t, fx, .8, 54); tone(t, deg(i, 3), .4, .1, 'organ'); } }, // paper slapped on paper
+      line(t, { i = 0 } = {}) { sad.calm(t); for (let k = 0; k < 4; k++) tone(t + k * .035, deg(i + k, 3), .05, .09, 'square'); const u = t + .15; S.kick(u, fx, .75, 56); S.clap(u, fx, .36); tone(u, deg(i + 2, 3), .26, .21, 'organ'); tone(u, deg(i + 4, 3), .22, .13, 'triangle'); },
+      climb(t, { long = 1 } = {}) { sad.calm(t); S.sweep(t, fx, long, 300, 5200, .26, true, 2); const n = Math.round(long * 18); for (let k = 0; k < n; k++) tone(t + long * Math.pow(k / n, .8), deg(Math.floor(k / n * 12), 3), .08, .13, 'square'); },
+      pass(t) { S.crash(t, fx, .22); S.kick(t, fx, .9, 52); arp(t, [5, 7, 9, 10, 12], 3, .04, .2, .09, 'organ'); }, // past the best
+      sum(t) { sad.calm(t); S.kick(t, fx, .9, 50); S.clap(t, fx, .3); chordFx(t, [0, 2, 4, 5], 2, .8, .07, 3600); arp(t, [5, 7, 9], 3, .05, .35, .09, 'organ'); },
+      newbest(t) { arp(t, [2, 4, 5, 7, 9], 3, .06, .3, .09, 'organ'); meow(t + .3, [deg(2, 2), deg(0, 3)], .35, .13); },
+      best(t) { // the whole room
+        const d = .15; S.crash(t, fx, .24); whoa(t + .1, M.WHOA, 'long'); for (let k = 0; k < 12; k++) if (k % 2 === 0) { S.kick(t + k * d, fx, .6, 52); if (k % 4 === 2) S.clap(t + k * d, fx, .24); } else S.hat(t + k * d, fx, .1, .1);
+        chordFx(t, [0, 2, 4, 5], 2, .4, .045, 3200); chordFx(t + 3 * d, [1, 3, 5], 2, .4, .045, 3600); chordFx(t + 6 * d, [2, 4, 7], 2, 1.3, .05, 4200);
+        arp(t, [0, 2, 4, 5, 7, 9, 10, 12, 14], 3, .05, .22, .05, 'organ'); arp(t + 6 * d, [5, 7, 9, 10, 12, 14], 3, .07, .4, .055, 'organ'); meow(t + 9 * d, [deg(2, 2), deg(5, 2), deg(0, 3)], .5, .14); S.purr(t + 12 * d, fx, deg(0, 2), 1, .2);
+      },
     };
     function event(name, info = {}) {
       if (!going) return;
@@ -2887,7 +3441,7 @@ window.SoundTunes = [
       if (name === 'start' || name === 'landed') dropAt = 0;
       if (name === 'start') sad.quiet(ctx.currentTime);
       if (name === 'lost' && sad.falling()) return; // one sad cat at a time
-      if (EFFECTS[name]) EFFECTS[name](t, info);
+      if (EFFECTS[name]) EFFECTS[name](t, info); else if (SHOW[name]) SHOW[name](t, info);
     }
     return api;
   }
@@ -2896,7 +3450,7 @@ window.SoundTunes = [
   const KEY = 'pussybird-muted';
   let muted = false; try { muted = localStorage.getItem(KEY) === '1'; } catch (e) {}
   let ctx = null, E = null, timer = 0, button = null;
-  const now = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0 };
+  const now = { tune: 0, heat: .35, gap: false, loops: 0, trip: null, deep: 0, suck: 0 };
   const was = { mode: 'ready', game: null, gap: false, stage: 0 }, said = {};
   let fallen = false;
 
@@ -2916,6 +3470,7 @@ window.SoundTunes = [
     now.deep = mode === 'over' ? 1 : c.y < 0 && F ? clamp(c.y / F.N.GROUND) : 0;
     now.gap = mode !== 'over' && !!g.gap;
     now.loops = mode === 'fly' ? g.loops || 0 : 0;
+    now.suck = mode === 'fly' && !(g.fall && g.fall.part === 'out') ? g.suck || 0 : 0;
     now.trip = mode === 'fly' && g.trip ? { balls: g.trip.balls } : null;
     now.tune = mode === 'dawn' ? 0 : (g.stage || 0) % STAGE_TUNES; // 6 am is danced to the first tune
     if (E) E.set(now);
@@ -2936,7 +3491,7 @@ window.SoundTunes = [
       for (const p of ate) { if (p.big) say('boost'); else if (!has('tablet')) say('pill', { streak: p.streak }); }
       if (!ate.length) { if (has('boost')) say('boost'); else if (has('pill')) say('pill', { streak: g.streak }); }
       if (has('loop')) say('loop', { count: g.trip ? 3 : g.loops });
-      for (const x of ['lost', 'trip', 'throw', 'end', 'stage', 'score']) if (has(x) && !(has('crossed') && (x === 'end' || x === 'stage'))) say(x); // a trip that ends on the far side: the cheer is for the jump
+      for (const x of ['swallowed', 'spat', 'away', 'torn', 'lost', 'trip', 'throw', 'end', 'stage', 'score']) if (has(x) && !(has('crossed') && (x === 'end' || x === 'stage'))) say(x); // a trip that ends on the far side: the cheer is for the jump
       if (has('ball') && g.trip) say('ball', { balls: g.trip.balls });
       if (has('gap') || (g.gap && !was.gap)) say('gap');
       if (mode !== 'over' && (has('crossed') || (was.gap && !g.gap))) { say('crossed', g.done ? { next: (g.stage + 1) % window.Stages.STAGES.length % STAGE_TUNES } : {}); if (has('stage')) say('stage'); }
@@ -2993,6 +3548,7 @@ window.SoundTunes = [
   let broken = 0;
   window.Sound = {
     tick(g, mode) { if (broken > 20) return; try { follow(g, mode); } catch (e) { broken++; console.warn('sound:', e); } },
+    cue(name, info) { try { if (E && !muted && ctx.state === 'running') E.event(name, info); } catch (e) { console.warn('sound:', e); } }, // one sound of the show after a crash, now
     mute, rest, engine, numbers: M,
     get state() { return { muted, context: ctx && ctx.state, engine: E }; },
   };
@@ -3081,7 +3637,7 @@ window.SoundTunes = [
 // The page, the same for every look: button, tilt and turning the phone in, time, camera. Flight rules and numbers are in flight.js; everything drawn is in the look's own folder (Look).
 'use strict';
 {
-  const F = window.Flight, N = F.N, { STAGES, MISSED } = window.Stages;
+  const F = window.Flight, N = F.N, { STAGES, MISSED, SHOUTS } = window.Stages;
   const canvas = document.getElementById('game'), d = canvas.getContext('2d', { alpha: false });
   const stage = document.getElementById('stage'), Tilt = window.Tilt, coarse = !!window.matchMedia && matchMedia('(pointer: coarse)').matches; // stage: holds the picture and the small buttons, and turns them together
   const HIGH = 640;        // units seen from top to bottom: a loop is up to 500 tall, and the camera follows. On a phone about 1400 are seen across
@@ -3096,10 +3652,56 @@ window.SoundTunes = [
   let W = 1, H = 1, S = 1, mode = 'ready', seed = Date.now() % 1e6, g = F.create(seed, clamp((+(/stage-(\d+)/.exec(location.hash) || [])[1] || (kept.stage || 0) + 1) - 1, 0, STAGES.length - 1), 0); // #stage-3 opens on stage 3
   let hold = false, space = false, upright = false, side = 0, turnedFor = 0, wait = 0, tilt = false, tipped = false, safe = { l: 0, r: 0, t: 0, b: 0 }, btn = { x: 0, y: 0, r: 40 }, left = 0, ended = 0, clock = 0, shift = 0, lively = 1, shownLevel = 0, levelPop = 0;
   // The night so far, over all its stages.
-  const fresh = no => ({ no, tablets: 0, biggest: 0, longest: 0, falls: 0, trips: 0, score: 0, best: 0 });
-  let night = Object.assign(fresh(1), kept.night), start = location.hash.includes('stage-') ? 0 : kept.total || 0, open = false, quiet = 0;
-  const save = (stage, total) => { kept.stage = stage; kept.total = total; kept.night = night; try { localStorage.setItem(KEEP, JSON.stringify(kept)); } catch (e) {} };
+  const count = v => Number.isFinite(v) && v >= 0 ? v : null;
+  const here0 = () => ({ time: 0, loop: 0, trips: 0, falls: 0, say: -1, fresh: false }); // this hour so far, all tries together; say: the shout that goes on its flyer
+  // What scored, by kind, [how many, points]: night.sum over the stages done, `book` in this try. A try that ends on the floor is lost, as its points are, so the kinds always add up to the total.
+  const KINDS = ['pills', 'tablets', 'loops', 'trips', 'holes', 'jumps'], KIND = { pill: 0, green: 0, streak: 0, tablet: 1, loop: 2, trip: 3, 'long trip': 3, torn: 4, away: 4, jump: 5 }, MORE = ['streak', 'long trip']; // MORE: points for something already counted
+  const book0 = () => KINDS.map(() => [0, 0]), write = e => { const b = book[KIND[e.what]]; if (b) { b[0] += MORE.includes(e.what) ? 0 : 1; b[1] += e.points; } }; let book = book0();
+  // bar: the best night before this one, which this one has to beat (-1: not looked up yet); partied: it has, and was celebrated; looked: it was begun from the row of hours, so it never counts as a best
+  const fresh = no => ({ no, tablets: 0, biggest: 0, longest: 0, falls: 0, trips: 0, score: 0, best: 0, bar: count(kept.best) || 0, partied: false, looked: false, sum: book0(), flyers: [], here: here0() });
+  // What is kept may be older than flyers, or broken: anything that isn't a flyer is left out, a number that isn't there stays null
+  const sayOf = v => SHOUTS[v] && Number.isInteger(v) ? v : -1, flyersOf = list => (Array.isArray(list) ? list : []).filter((f, i, all) => f && STAGES[f.h] && Number.isInteger(f.h) && all.findIndex(e => e && e.h === f.h) === i).map(f => ({ h: f.h, say: sayOf(f.say), time: count(f.time), loop: count(f.loop), trips: count(f.trips), falls: count(f.falls) }));
+  const nightOf = k => { const n = Object.assign(fresh(1), k), w = Object.assign(here0(), n.here); n.flyers = flyersOf(n.flyers); for (const q of ['time', 'loop', 'trips', 'falls']) w[q] = count(w[q]) || 0; w.say = sayOf(w.say); n.here = w; n.bar = count(n.bar) || 0; n.partied = n.partied === true; n.looked = n.looked === true; n.sum = book0().map((_, i) => { const b = Array.isArray(n.sum) && n.sum[i]; return Array.isArray(b) && count(b[0]) !== null && count(b[1]) !== null ? [b[0], b[1]] : [0, 0]; }); return n; };
+  const got = kept.flyers = STAGES.map((_, h) => { const v = Array.isArray(kept.flyers) ? kept.flyers[h] : null; return Number.isInteger(v) ? sayOf(v) : null; }); // the flyers kept for good, by hour: null for none yet, else the shout stuck on it, -1 for none
+  let night = nightOf(kept.night), mine = !location.hash.includes('stage-'); if (!mine) { night = fresh(night.no); night.looked = true; } // mine: this is the night that is kept, not a look around
+  let start = location.hash.includes('stage-') ? 0 : count(kept.total) || 0, open = false, quiet = 0;
+  const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(kept)); } catch (e) {} };
+  const save = (stage, total) => { kept.stage = stage; kept.total = total; kept.night = night; mine = true; keep(); };
+  // ---- after a crash: the show. The look says how long it lasts and what sounds when (`results`); here it runs, is skipped, and the best night is kept.
+  const DEAF = .7, AGAIN = .35; // seconds after landing before a tap counts, and after a skip before the next one starts again: a flapping thumb should see something (guesses)
+  let show = null; // { t, len, cues: [[second, sound, more]], at: next cue, skipped: seconds since, or -1, and what there is to tell: lines, total, best, beat }
+  const calm = () => mode === 'ready' || mode === 'over' && (show ? show.t >= show.len : ended > END_WAIT); // nothing flies and nothing is being shown: the small rows and buttons are up
+  function results() {
+    const total = g.total + g.score, sum = night.sum.map(([n, p], i) => [n + book[i][0], p + book[i][1]]), rest = total - sum.reduce((a, b) => a + b[1], 0), counts = mine && !night.looked;
+    const lines = (rest < 0 ? [] : KINDS.map((what, i) => ({ what, n: sum[i][0], points: sum[i][1] }))).filter(l => l.points), big = Math.round(Math.max(night.biggest, g.biggest)), before = rest < 0 ? total : rest;
+    if (before) lines.unshift({ what: 'before', n: 0, points: before }); // a night kept by an older game: it only knew the sum
+    if (big) { const i = lines.findIndex(l => l.what === 'loops'); lines.splice(i < 0 ? lines.length : i + 1, 0, { what: 'biggest', n: big, points: 0 }); } // told for the joy of it, it gives nothing of its own
+    const was = count(kept.best) || 0, beat = !counts || total <= was ? '' : !night.bar ? 'first' : total > night.bar && !night.partied ? 'big' : 'small'; // first: nothing to beat yet, this is the one to beat from now on
+    if (beat) { if (beat === 'first') night.bar = total; if (beat === 'big') night.partied = true; kept.best = total; }
+    return { lines, total, best: counts ? beat === 'big' ? night.bar : was : -1, beat }; // best -1: only looking around
+  }
+  const cue = (name, more) => { if (window.Sound && window.Sound.cue) window.Sound.cue(name, more); };
+  function showing(dt) {
+    if (show.skipped >= 0) show.skipped += dt; if (show.t >= show.len) return;
+    if (look.printed && show.t + dt >= show.hit && show.t < show.hit && ended < 3 && !look.printed()) return; // a crash before the big words are off the press: they get a moment
+    show.t = Math.min(show.len, show.t + dt);
+    while (show.at < show.cues.length && show.cues[show.at][0] <= show.t) { const [, name, more] = show.cues[show.at++]; cue(name, more); if (navigator.vibrate) navigator.vibrate(name === 'slam' ? [70, 40, 50] : name === 'best' ? [40, 30, 40, 30, 160] : 9); }
+  }
+  function skip() { // to the end; but a best night is always celebrated, so then to that
+    const to = show.party && show.t < show.party ? show.party : show.len; show.t = to; show.skipped = 0; while (show.at < show.cues.length && show.cues[show.at][0] < to) show.at++; if (to === show.len) cue('sum', {});
+  }
+  const tally = () => { const w = night.here; w.time += g.time; w.loop = Math.max(w.loop, g.biggest); }; // a try is over, by a fall or by a jump
+  function flyer() { // over the jump: the flyer of the hour just left is yours
+    tally(); const { time, loop, trips, falls, say } = night.here, f = { h: g.stage, say, time: Math.round(time), loop: Math.round(loop), trips, falls, fresh: got[g.stage] === null };
+    night.flyers = [...night.flyers.filter(e => e.h !== f.h), f]; if (say >= 0 || got[f.h] === null) got[f.h] = say; night.here = here0();
+  }
+  // The shouts: one not heard yet, as long as there are any; the one after this is known early, so its words can be printed in time.
+  const heard = kept.shouts = (Array.isArray(kept.shouts) ? kept.shouts : []).filter((v, i, all) => SHOUTS[v] && all.indexOf(v) === i), nextShout = last => { const left = SHOUTS.map((_, i) => i).filter(i => i !== last && (heard.length >= SHOUTS.length || !heard.includes(i))); return left[0] === 0 && !heard.length ? 0 : left[Math.floor(Math.random() * left.length)]; };
+  let shout = null, shoutNext = nextShout(-1); // shout: { say: number in SHOUTS, fresh: for the first time ever, have: how many are kept }
+  // On the hour's flyer goes the last new shout, or else the last one
+  const shoutNow = () => { const say = shoutNext, fresh = !heard.includes(say); const w = night.here; w.trips++; if (fresh || !w.fresh) w.say = say; w.fresh = w.fresh || fresh; if (fresh) { heard.push(say); keep(); } shout = { say, fresh, have: heard.length }; shoutNext = nextShout(say); };
   const q = {}, look = window.Look(q); // q: what the look may read, filled in before every picture
+  if (!look.holes) { for (const s of STAGES) s.holes = 0; g = F.create(seed, g.stage, 0); } // a look that can't draw a k-hole has none: nobody is pulled by what they can't see
   let lean = 0, flip = 1, nose = 0, turn = 0, ate = 0, before = { x: g.cat.x, y: g.cat.y };
   const cam = { x: 0, y: 0, vx: N.START_SPEED }, trail = [], pops = [];
   let madeFor = '', dots = 1, finest = 2; // finest: screen dots drawn for one page pixel
@@ -3126,8 +3728,18 @@ window.SoundTunes = [
   }
   const hush = () => { if (window.Sound && window.Sound.rest) window.Sound.rest(upright || paused || setting); };
   const lieDown = way => { side = way; resize(); };
-  const fingers = new Set(), drop = () => { fingers.clear(); hold = space = false; last = 0; };
+  const fingers = new Set(), drop = () => { fingers.clear(); hold = space = false; last = 0; if (walk) walk.down = -1; stuck = false; };
   let last = 0;
+  // ---- 6 am: the walk through the night's flyers, before the poster. It goes by itself; a tap or a swipe is quicker, a long press skips to the poster. Only a press that began on the walk counts, and none in its first moments, so the thumb that flew here does nothing.
+  const WALK_FIRST = 3, WALK_EACH = 2.3, WALK_DEAF = 1.2, WALK_SKIP = .7; // seconds
+  let walk = null, stuck = false; // walk: { list, i: the one in front, from: the one before it, t: how long it has been there, age, down: how long the press has lasted, or -1, x, id }; stuck: the press that skipped is still down
+  const turnOver = by => { const i = walk.i + by; if (i >= walk.list.length) { walk = null; return; } walk.from = walk.i; walk.i = Math.max(0, i); walk.t = walk.i === walk.from ? walk.t : 0; if (navigator.vibrate) navigator.vibrate(8); };
+  const walkDown = (x = 0, id = -1) => { if (walk.age > WALK_DEAF && walk.down < 0) Object.assign(walk, { down: 0, x, id }); };
+  const walkUp = (x, id = -1) => { stuck = false; if (!walk || walk.down < 0 || walk.id !== id) return; walk.down = -1; const by = x === undefined ? 0 : x - walk.x; turnOver(by > 40 ? -1 : 1); };
+  function walking(dt) {
+    walk.age += dt; walk.t += dt; if (walk.down >= 0 && (walk.down += dt) > WALK_SKIP) { walk = null; stuck = true; } // the poster
+    else if (walk.down < 0 && walk.t > (walk.i ? WALK_EACH : WALK_FIRST)) turnOver(1);
+  }
   addEventListener('resize', resize); resize();
   const low = () => N.GROUND - 110 + H / S / 2; // the camera never looks far under the floor
   cam.y = Math.max(low(), g.cat.y); cam.x = g.cat.x + lead();
@@ -3137,31 +3749,33 @@ window.SoundTunes = [
   function press(x = -1, y = -1, holds = true) {
     if (paused || told || setting) return;
     wait = 0;
-    const fast = x >= 0 && look.pickSpeed && (mode === 'ready' || mode === 'over' && ended > END_WAIT) ? look.pickSpeed(x, y) : 0; // and of speeds, to compare
-    if (fast) { N.SPEED = fast; resize(); look.ready(); if (mode === 'ready') for (const t of trail) t.x = g.cat.x; return; }
-    const pick = x >= 0 && look.pick && (mode === 'ready' || mode === 'over' && ended > END_WAIT) ? look.pick(x, y) : -1; // the small row of stages, to look around
-    if (pick >= 0) { night = fresh(night.no); return begin(false, pick, 0); }
+    if (mode === 'over' && show && show.t < show.len && !(show.skipped > AGAIN)) { if (ended > DEAF && show.skipped < 0) skip(); return; } // the first tap ends the show, the next one starts again
+    if (mode === 'over' && show && show.skipped >= 0 && show.skipped <= AGAIN) return;
+    const fast = x >= 0 && look.pickSpeed && mode === 'ready' ? look.pickSpeed(x, y) : 0; // and of speeds, to compare
+    if (fast) { N.SPEED = fast; resize(); look.ready(); for (const t of trail) t.x = g.cat.x; return; }
+    const pick = x >= 0 && look.pick && mode === 'ready' ? look.pick(x, y) : -1; // the small row of stages, to look around
+    if (pick >= 0) { night = fresh(night.no); night.looked = true; mine = false; return begin(false, pick, 0); }
     if (Tilt && Tilt.on && !Tilt.set && (mode === 'ready' && look.loaded() || mode === 'over' && ended > END_WAIT)) return straight(() => press(-1, -1, false)); // the first flight with tilting: set straight ahead first
     if (mode === 'dawn') { if (open) { hold = holds; night = fresh(night.no + 1); begin(false, 0, 0); } return; }
     hold = hold || holds;
     if (mode === 'ready') { if (look.loaded()) begin(true, g.stage, start); }
-    else if (mode === 'over' && ended > END_WAIT) MISSED === 'first' ? begin(false, 0, 0) : begin(false, g.stage, g.total);
+    else if (mode === 'over' && ended > END_WAIT) MISSED === 'first' ? begin(false, 0, 0) : begin(false, g.stage, g.total, g.cat.x >= F.halfway(g)); // past the half hour he goes on from there, not from the hour
   }
   // Straight on into the next stage: the far side of the jump becomes its 0, and all that is drawn moves with it.
   function onward() {
-    for (const k of ['biggest', 'longest']) night[k] = Math.max(night[k], g[k]); night.tablets += g.tablets.length;
+    for (const k of ['biggest', 'longest']) night[k] = Math.max(night[k], g[k]); night.sum = night.sum.map(([n, p], i) => [n + book[i][0], p + book[i][1]]); book = book0(); night.tablets += g.tablets.length; flyer();
     if (g.stage === STAGES.length - 1) { // 6 am
-      mode = 'dawn'; ended = quiet = 0; open = false; night.score = g.total + g.score; night.best = kept.best || 0; kept.best = Math.max(night.best, night.score);
-      const no = night; night = fresh(no.no + 1); save(0, 0); night = no; share(); if (look.dawn) look.dawn(night); return;
+      mode = 'dawn'; ended = quiet = 0; open = false; night.score = g.total + g.score; night.best = night.looked ? night.score : night.bar; night.cheer = !night.looked && night.bar > 0 && night.score > night.bar && !night.partied; if (!night.looked) kept.best = Math.max(count(kept.best) || 0, night.score); // best: what the poster compares with, the best of the nights before
+      const no = night; night = fresh(no.no + 1); save(0, 0); night = no; if (look.walks) walk = { list: night.flyers.slice().sort((a, b) => a.h - b.h), i: 0, from: -1, t: 0, age: 0, down: -1, x: 0, id: -1 }; share(); if (look.dawn) look.dawn(night); return;
     }
     save(g.stage + 1, g.total + g.score);
     const by = g.end, old = g; g = F.onward(g, ++seed); share();
     shift += by; cam.x -= by; before.x -= by; for (const t of trail) t.x -= by; for (const p of pops) p.x -= by;
     shownLevel = g.best; if (look.onward) look.onward(old, g, by); else look.begin();
   }
-  function begin(carryOn, stage, total) {
+  function begin(carryOn, stage, total, half = false) {
     const old = g.cat;
-    g = F.create(++seed, stage, total);
+    g = F.create(++seed, stage, total, null, half, !night.here.falls); book = book0(); show = null;
     if (carryOn) { g.cat.y = old.y; g.cat.vx = old.vx; g.cat.vy = old.vy; shift += old.x; cam.x -= old.x; for (const t of trail) t.x -= old.x; }
     else { shift = 0; trail.length = 0; cam.x = lead(); cam.vx = N.START_SPEED + F.wind(); cam.y = Math.max(low(), g.cat.y); nose = 0; look.fresh(); }
     before = { x: g.cat.x, y: g.cat.y };
@@ -3171,23 +3785,24 @@ window.SoundTunes = [
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (upright) { if (e.clientY > innerHeight * .68) lieDown(Tilt && Tilt.up && Tilt.up[0] < -.5 ? -90 : 90); return; }
+    if (walk) return walkDown(place(e)[0], e.pointerId);
     const [x, y] = place(e), holds = e.pointerType === 'mouse' || x > W * HOLD_FROM;
     if (mode === 'fly' && Tilt && Tilt.on && x < safe.l + 96 && y > H - safe.b - 96) return Tilt.level(); // the small dial: this is straight ahead now
     if (mode === 'fly' && !holds) return;
     press(x, y, holds); if (holds && hold) fingers.add(e.pointerId);
   });
   const still = () => { hold = fingers.size > 0 || space; }, lift = e => { if (fingers.delete(e.pointerId)) still(); };
-  addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
-  for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { if (!e.touches.length && fingers.size) { fingers.clear(); still(); } }); // no finger on the glass: nothing holds, whatever got lost
+  addEventListener('pointerup', e => { walkUp(place(e)[0], e.pointerId); lift(e); }); addEventListener('pointercancel', e => { if (walk) walk.down = -1; stuck = false; lift(e); });
+  for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { if (!e.touches.length) { if (walk) walk.down = -1; stuck = false; if (fingers.size) { fingers.clear(); still(); } } }); // no finger on the glass: nothing holds, whatever got lost
   addEventListener('blur', drop); document.addEventListener('visibilitychange', () => { drop(); if (document.hidden) pause(true); });
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && !upright) { space = true; press(); } } });
+  addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat && !upright) { if (walk) return walkDown(); space = true; press(); } } });
   addEventListener('keydown', e => { if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) pause(!paused); });
-  addEventListener('keyup', e => { if (e.code === 'Space') { space = false; still(); } });
+  addEventListener('keyup', e => { if (e.code === 'Space') { walkUp(); space = false; still(); } });
 
   // ---- time ----
-  const news = list => { if (look.news) { share(); look.news(list, g); } };
+  const news = list => { if (list.includes('throw')) shoutNow(); if (look.news) { share(); look.news(list, g); } };
   let rest = 1.2, demo = false; // before the first touch the cat flies by itself, and a ring shows what the thumb does
   function tick() {
     const c = g.cat; before.x = c.x; before.y = c.y;
@@ -3207,9 +3822,10 @@ window.SoundTunes = [
     } else if (mode === 'fly') {
       F.step(g, hold || tilt);
       for (const p of g.ate) { ate = Math.max(ate, p.big ? 2 : 1); pops.push({ x: p.x, y: p.y, big: p.big, streak: p.streak, t: 0 }); if (navigator.vibrate) navigator.vibrate(p.big ? 40 : 6 + Math.min(10, p.streak)); }
-      if (g.news.length || g.scored.length) { news(g.news); if (navigator.vibrate) { if (g.news.includes('crossed')) navigator.vibrate([60, 40, 60, 40, 120]); if (g.news.includes('throw')) navigator.vibrate([40, 30, 90]); else if (g.news.includes('loop')) navigator.vibrate(20 + 20 * g.loops); } }
+      for (const e of g.scored) write(e);
+      if (g.news.length || g.scored.length) { news(g.news); if (navigator.vibrate) { if (g.news.includes('crossed')) navigator.vibrate([60, 40, 60, 40, 120]); if (g.news.includes('throw')) navigator.vibrate([40, 30, 90]); else if (g.news.includes('swallowed')) navigator.vibrate([90, 40, 60, 40, 30, 200, 120]); else if (g.news.includes('torn')) navigator.vibrate([30, 20, 120]); else if (g.news.includes('loop')) navigator.vibrate(20 + 20 * g.loops); } }
       if (g.best > shownLevel) { shownLevel = g.best; levelPop = 1; }
-      if (g.over) { mode = 'over'; ended = 0; night.falls++; flip = Math.cos(nose) < 0 ? -1 : 1; share(); look.land(c); }
+      if (g.over) { mode = 'over'; ended = 0; night.falls++; night.here.falls++; tally(); const told = results(); if (mine) { kept.night = night; keep(); } flip = Math.cos(nose) < 0 ? -1 : 1; share(); look.land(c); if (look.results) { show = Object.assign({ t: 0, at: 0, skipped: -1, party: 0 }, told, look.results(told)); share(); } }
     }
     if (window.Sound) window.Sound.tick(g, mode); // music and effects (sound/); the game runs the same without it
     if (mode !== 'fly') g.news.length = g.scored.length = 0; // told once
@@ -3237,13 +3853,14 @@ window.SoundTunes = [
       if (turnedFor > 1.3) { turnedFor = 0; lieDown(u[0] < 0 ? -90 : 90); } else { share(); offer(true); if (look.turn) look.turn(dt); else turnPlain(); return; }
     }
     if (setting) { tipped = Tilt.read(still); dial(); }
+    if (paused && look.shelfWork) { share(); look.shelfWork(); }
     if ((paused || setting) && now > fresher) return; // nothing moves: the last picture stays
     tilt = !!Tilt && !setting && Tilt.read(dt) && mode === 'fly'; // tipped up is the button held down
-    share(); offer(mode === 'ready' || mode === 'over' && ended > END_WAIT);
+    share(); offer(mode === 'ready'); // never after a crash: nothing but his night there
     if (wait > 0) wait = Math.max(0, wait - dt); else left += dt;
     while (left >= N.STEP) { tick(); left -= N.STEP; }
-    if (mode === 'over' || mode === 'dawn') ended += dt;
-    if (mode === 'dawn') { quiet = fingers.size || hold ? 0 : quiet + dt; if (ended > DAWN_WAIT && quiet > DAWN_QUIET) open = true; }
+    if (walk) walking(dt); else if (mode === 'over' || mode === 'dawn') ended += dt; if (mode === 'over' && show) showing(dt);
+    if (mode === 'dawn' && !walk) { quiet = fingers.size || hold || stuck ? 0 : quiet + dt; if (ended > DAWN_WAIT && quiet > DAWN_QUIET) open = true; if (night.cheer === true && ended > 1.9) { night.cheer = 'done'; cue('best', {}); } } // the big cheer, if no crash had it before
     const c = g.cat, a = mode === 'over' ? 1 : left / N.STEP;
     const x = before.x + (c.x - before.x) * a, y = before.y + (c.y - before.y) * a;
     // The nose points where the cat is going, and takes a moment to swing round when it stalls. Landed, it lies on its belly.
@@ -3257,8 +3874,9 @@ window.SoundTunes = [
     // The camera keeps a steady pace, so a loop looks like a loop.
     cam.vx += ((mode === 'over' ? 0 : c.vx + F.wind() + g.carry) - cam.vx) * (1 - Math.exp(-dt * 1.3));
     // Going round, the cat moves nearer the middle, so the whole loop and its count stay in sight.
-    lean += ((mode !== 'over' && (g.trip || g.loops || g.spin > .25) ? 1 : 0) - lean) * (1 - Math.exp(-dt * 2.5));
-    const mid = x + lead() - 110 * lean; cam.x += cam.vx * dt; cam.x += (mid - cam.x) * (1 - Math.exp(-dt * 1.8));
+    const shown = mode === 'fly' && g.first && g.first.hole && g.first.part !== 'done' ? g.first : null; // the first k-hole of the night: it and what it does to him stay in sight
+    lean += ((mode !== 'over' && (g.trip || g.loops || g.spin > .25 || shown) ? 1 : 0) - lean) * (1 - Math.exp(-dt * 2.5));
+    const mid = (shown && (shown.part === 'round' || shown.part === 'in') ? shown.hole.x : x) + lead() - 110 * lean; cam.x += cam.vx * dt; cam.x += (mid - cam.x) * (1 - Math.exp(-dt * 1.8));
     cam.x = clamp(cam.x, x + lead() - 200 - 60 * lean, x + 90 - 130 * lean);
     cam.y += (Math.max(low(), y + 30 * lean + clamp(c.vy * .25, -120, 120)) - cam.y) * (1 - Math.exp(-dt * (g.trip ? 5 : 3.6)));
     cam.y = Math.max(low(), clamp(cam.y, y - H / S / 2 + 150, y + H / S / 2 - 110)); // the whole cat stays in sight
@@ -3310,13 +3928,14 @@ window.SoundTunes = [
   }
   function straight(then = null) { if (!Tilt || !Tilt.on) return; after = then; setting = true; tipped = false; dialWas = ''; drop(); Tilt.aim(); hush(); tools(); dial(); fresher = performance.now() + 100; }
   function set() { const then = after; setting = false; after = null; hush(); tools(); if (then) { then(); wait = BACK; } }
-  tools = () => {
-    const on = setting && Tilt.setting, tilts = !!Tilt && Tilt.on;
+  let shelved = false; tools = () => {
+    const aiming = setting && Tilt.setting, tilts = !!Tilt && Tilt.on;
     card.className = setting ? 'wide' : ''; face.hidden = !setting;
-    head.textContent = setting ? on ? 'Keep still' : tipped ? 'Flying up' : 'Set' : told ? 'Full screen' : 'Paused';
-    how.textContent = setting ? on ? 'Hold the phone the way you like to play.' : 'This is level. Tip the right side up to hold. Level lets go.' : told ? 'Tap Share, then Add to Home Screen. Then open the game from its icon.' : ''; how.hidden = !setting && !told;
-    go.textContent = setting ? paused ? 'Done' : after ? 'Play' : 'Done' : told && !paused ? 'OK' : 'Carry on'; go.hidden = on;
-    aim2.textContent = setting ? 'Set again' : 'Set tilt'; aim2.hidden = on || told || !tilts; wide2.hidden = setting || told || !canFill(); cover.hidden = upright || !paused && !told && !setting;
+    head.textContent = setting ? aiming ? 'Keep still' : tipped ? 'Flying up' : 'Set' : told ? 'Full screen' : 'Paused';
+    how.textContent = setting ? aiming ? 'Hold the phone the way you like to play.' : 'This is level. Tip the right side up to hold. Level lets go.' : told ? 'Tap Share, then Add to Home Screen. Then open the game from its icon.' : ''; how.hidden = !setting && !told;
+    go.textContent = setting ? paused ? 'Done' : after ? 'Play' : 'Done' : told && !paused ? 'OK' : 'Carry on'; go.hidden = aiming;
+    aim2.textContent = setting ? 'Set again' : 'Set tilt'; aim2.hidden = aiming || told || !tilts; wide2.hidden = setting || told || !canFill(); cover.hidden = upright || !paused && !told && !setting;
+    const on = paused && !setting && !told && !upright; if (look.shelf && (on || shelved)) { shelved = on; share(); look.shelf(cover, on); } // the collection stands beside the pause card
   };
   function pause(on) {
     if (on === paused || on && mode !== 'fly') return;
@@ -3328,9 +3947,9 @@ window.SoundTunes = [
 
   const near = c => { const q = Math.cos(nose), r = Math.sin(nose); return g.pills.some(p => { const x = p.x - c.x, y = p.y - c.y, f = x * q + y * r; return f > 0 && f < 150 && Math.abs(y * q - x * r) < 50; }); };
   const sx = x => (x - cam.x) * S + W * .27, sy = y => H / 2 - (y - cam.y) * S;
-  const share = () => Object.assign(q, { d, N, F, W, H, S, dots, mode, g, seed, hold: hold || tilt, ended, clock, night, open, demo, shift, levelPop, nose, flip, lively, cam, trail, pops, sx, sy, END_WAIT, safe, btn, wait, tilt, tilting: !!Tilt && Tilt.on, roll: Tilt ? Tilt.degrees : 0 });
+  const share = () => Object.assign(q, { d, N, F, W, H, S, dots, mode, g, seed, hold: hold || tilt, ended, clock, night, got, heard, walk, show, calm: calm(), open, shout, shoutNext, demo, shift, levelPop, nose, flip, lively, cam, trail, pops, sx, sy, END_WAIT, safe, btn, wait, tilt, tilting: !!Tilt && Tilt.on, roll: Tilt ? Tilt.degrees : 0 });
 
-  window.flying = { get state() { return { mode, hold: hold || tilt, tilt, setting, upright, side, wait, paused, safe, btn, lively, game: g, ended, night, open }; }, press: on => { if (on) press(); else { space = false; still(); hold = false; } } }; // for the tests
+  window.flying = { get state() { return { mode, hold: hold || tilt, tilt, setting, upright, side, wait, paused, safe, btn, lively, game: g, ended, night, got, walk, show, calm: calm(), best: count(kept.best) || 0, open, shout, shoutNext, heard }; }, press: on => { if (on) press(); else { space = false; still(); hold = false; } } }; // for the tests
   requestAnimationFrame(frame);
 }
 </script>
