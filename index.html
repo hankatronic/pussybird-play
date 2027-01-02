@@ -1703,12 +1703,12 @@ if (key.startsWith('sea')) return { w: 220, h: 220, ox: 110, oy: 110, k: kk, pre
       [[.35, 250, .09, 6, .12], [.9, 560, .21, 13, .2], [2.1, 1150, .4, 30, .26]].forEach(([way, gap, off, h, blur], j) => { d.fillStyle = tones[j]; const long = (18 + speed * way * blur) * S;
         for (let i = Math.floor((v.cx * way + (v.l - v.ox) / S) / gap) - 1; ; i++) { const px = (i * gap - v.cx * way) * S + v.ox; if (px > v.r + 20) break; if (px + long < v.l) continue; for (const q of [-1, 1]) { const y = mid + q * off * v.H, a = h * S / 2, far = q * off * v.H * .06; d.beginPath(); d.moveTo(px, y - a); d.lineTo(px + long, y - a * .35 - far); d.lineTo(px + long, y + a * .35 - far); d.lineTo(px, y + a); d.fill(); } } });
     }
-    // How far it still is: a post every ten metres, standing still in the world, so they go by at his real speed.
-    function posts(v, metre, name) {
-      const d = v.d, [x0, x1] = v.hole, c = v.ink, step = 10 * metre;
+    // How far it still is: a post every minute of the night's clock (about ten metres), standing still in the world, so they go by at his real speed.
+    function posts(v, minute, name) {
+      const d = v.d, [x0, x1] = v.hole, c = v.ink, step = minute;
       for (let n = Math.floor((x1 - x0) / step); n > 0; n--) { const X = v.sx(x1 - n * step); if (X < v.l - 60 || X > v.r + 60) continue; const big = n % 5 === 0, w = (big ? 11 : 6) * S, lean = 26 * S;
         d.fillStyle = c.a === c.line ? c.paper : c.a; d.beginPath(); d.moveTo(X - w + lean, v.t); d.lineTo(X + w + lean, v.t); d.lineTo(X + w - lean, v.b); d.lineTo(X - w - lean, v.b); d.fill();
-        const y = v.H * .7, x = X - lean * .5, half = (n > 9 ? 46 : 34) * U; for (const [e, ink] of [[6, c.line], [3, c.paper], [-1, c.line], [-4, c.paper]]) { d.fillStyle = ink; d.fillRect(x - half - e, y - 20 * U - e, 2 * half + 2 * e, 40 * U + 2 * e); } pen(d, name, true, String(n * 10), x, y, .5); }
+        const y = v.H * .7, x = X - lean * .5, half = (n > 9 ? 34 : 24) * U; for (const [e, ink] of [[6, c.line], [3, c.paper], [-1, c.line], [-4, c.paper]]) { d.fillStyle = ink; d.fillRect(x - half - e, y - 20 * U - e, 2 * half + 2 * e, 40 * U + 2 * e); } pen(d, name, true, String(n), x, y, .5); }
     }
 
     // Comedown land, from `line` (page pixel) down. bank: draw the last bright clouds along the edge.
@@ -2144,7 +2144,7 @@ window.Look = q => {
     for (let i = echoes.length - 1; i >= 0; i--) { const e = echoes[i], w = e.pic.wide, X = Math.round((sx(e.x) + e.pic.ox - w / 2) * dots) / dots, Y = Math.round((sy(e.y) + e.pic.oy - w / 2) * dots) / dots; d.drawImage(e.pic, X, Y, w, w); }
     each((v, at) => world.below(v, line, at >= 0 || g.rules.base ? v.name : '', at < 0));
     for (const [X, side] of [[A, -1], [B, 1], [Z, 1]]) if (X > view.l - 50 && X < view.r + 50) { d.save(); d.beginPath(); d.rect(view.l, view.t, view.r - view.l, Math.max(0, line + 24 * S - view.t)); d.clip(); world.tear(view, X, side); d.restore(); }
-    if (!over) each((v, at) => { if (at < 0 && v.hole[1] > 0) world.posts(v, N.METRE, name); });
+    if (!over) each((v, at) => { if (at < 0 && v.hole[1] > 0) world.posts(v, g.end / 60, name); });
     if (over && ended > .36) world.light(view, cx, floor + 6 * S);
     if (deep) { // its shadow waits on the floor
       const k = clamp(1 - (y - N.GROUND) / 420, 0, 1); d.fillStyle = INK; d.beginPath();
@@ -2194,8 +2194,8 @@ window.Look = q => {
       else if (fellFor < 2.4) line([{ w: world.fellOf(name), loud: 1 }], fellFor, 2.4);
       else if (big) line([SAID.includes(big.words) ? { w: big.words } : { n: big.words }, { n: big.points }], big.t, 2);
       else if (named >= SHOWN && named < SHOWN + WARN && !g.first && g.holes.some(h => !h.free) && !g.runup) line([{ w: world.WARNING[0] }, { w: world.WARNING[1], loud: 1 }], named - SHOWN, WARN); // right after the hour's name, before the first hole comes
-      else if (g.gap) row([{ n: Math.max(0, Math.ceil((g.end - x) / N.METRE)) + ' m' }, { w: 'to go', loud: 1 }], Y, 1, 0); // counts down very fast, and the far side comes
-      else if (g.runup && !naming) row([{ w: 'Jump in' }, { n: Math.max(0, Math.ceil((g.edge - x) / N.METRE)) + ' m' }, ...(g.rules.power || T ? [{ w: T ? 'Go go go!' : need(g.loops) + '!', loud: 1, by: T ? 0 : 2 * Math.sin(clock * 5) }] : [])], Y, 1, 0); // how far, and what it asks for
+      else if (g.gap) row([{ n: mins(g.end - x) }, { w: 'to go', loud: 1 }], Y, 1, 0); // the same minutes as the clock: at 0 it is the next hour
+      else if (g.runup && !naming) row([{ w: 'Jump in' }, { n: mins(g.edge - x) }, ...(g.rules.power || T ? [{ w: T ? 'Go go go!' : need(g.loops) + '!', loud: 1, by: T ? 0 : 2 * Math.sin(clock * 5) }] : [])], Y, 1, 0); // how far, and what it asks for
       if (pause > 0) world.say(d, world.plate(name, 'Ready?', false), W / 2, H * .5, 1.4, -.04);
     }
     if (mode === 'ready') { picker(); speeds(); row([{ w: 'Hold to climb', z: .7 }, { w: 'Keep holding to loop', z: .7, loud: 1 }], H - safe.b - 30 * U, 1, 0, safe.l + 14, btn.x - btn.r - 40); } // the rows for testing: on the start screen only
@@ -2233,6 +2233,7 @@ window.Look = q => {
   }
 
   // The night's own clock: an hour goes by in every stage, so 6 am is always in sight.
+  const mins = far => Math.max(1, Math.ceil(60 * far / g.end - 1e-6)) + ' min';
   function clockAt(x) { const m = Math.min(59, Math.max(0, Math.floor(60 * x / g.end))), h = (18 + g.stage) % 24; return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); }
   const FONT = '"Arial Black", "Helvetica Neue", system-ui, sans-serif'; // FONT: only for the rows of hours and speeds, which are for testing
 
